@@ -14,8 +14,9 @@
 - [x] **0.3 Gradle-Gerüst:** Wrapper, `gradle/libs.versions.toml`, Module `:core` (Kotlin/JVM) und
   `:app` (Compose, App-ID `io.github.emanschi.aniworldandroid`), leere App mit dunklem Theme, startet
   im Emulator. Leere `patchnotes.json` (Version `0.1.0`) und Lizenztext-Ordner anlegen.
-- [ ] **0.4 Signatur:** Release-Signatur über lokale `keystore.properties` (nicht im Repo) vorbereiten;
-  Hinweis für den User, den Schlüssel zu sichern.
+- [x] **0.4 Signatur:** Release-Signatur über lokale `keystore.properties` (nicht im Repo) vorbereitet,
+  Vorlage `keystore.properties.example`, Regeln in `AGENTS.md` („Signatur“). Den echten Schlüssel
+  erzeugt und sichert der User selbst vor dem ersten Release.
 - [ ] **0.5 CI (nur nach Rückfrage):** ein Workflow für `./gradlew :core:test` auf `ubuntu-latest`.
 
 ## Phase 1 – Kern nach Kotlin (`:core`, Jsoup statt SwiftSoup)
