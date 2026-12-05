@@ -15,7 +15,14 @@ Es wird OHNE JEDE GEWÄHRLEISTUNG bereitgestellt. Vollständiger Text: [LICENSE]
 | [aniworld-cli](https://github.com/dxmoc/aniworld-cli) | Ursprüngliche Vorlage für Suche, Seiten-Parser, VOE/Vidmoly-Extraktoren, Resolver | © dxmoc | GPL-3.0-or-later | folgt (`app/src/main/assets/licenses/GPL-3.0.txt`) |
 | [aniworld-ios](https://github.com/Emanschi/aniworld-ios) | Vorlage für Funktionen, Texte und Kern-Logik; Test-Fixtures | © Emanschi und Mitwirkende | GPL-3.0-or-later | folgt (`app/src/main/assets/licenses/GPL-3.0.txt`) |
 
-Weitere Einträge (Jsoup, AndroidX, Media3, …) kommen mit der jeweiligen Abhängigkeit dazu.
+| [Kotlin-Standardbibliothek](https://github.com/JetBrains/kotlin) 2.5.x | Laufzeitbibliothek der Sprache Kotlin | © JetBrains s.r.o. und Kotlin-Mitwirkende | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [AndroidX Core, Activity](https://developer.android.com/jetpack/androidx) | Android-Grundbausteine (`core-ktx`, `activity-compose`) | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [Jetpack Compose](https://developer.android.com/compose) (BOM 2026.12.00, Material 3) | Oberfläche | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+
+Nur zum Bauen bzw. Testen, nicht Teil der App: [Gradle](https://gradle.org) inkl. Wrapper (Apache-2.0),
+Android Gradle Plugin (Apache-2.0), [JUnit](https://junit.org) 6 (EPL-2.0).
+
+Weitere Einträge (Jsoup, Media3, …) kommen mit der jeweiligen Abhängigkeit dazu.
 
 In der App werden diese Hinweise unter **Einstellungen → Info → Lizenzen & rechtliche Hinweise**
 einsehbar sein.
