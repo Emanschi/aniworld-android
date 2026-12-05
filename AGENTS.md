@@ -123,9 +123,9 @@ User; Lizenzen/Bedingungen bestätigt der User selbst. Wird eine Version hier ge
 
 | Teil | Soll-Stand | Prüfen |
 |---|---|---|
-| JDK | System-OpenJDK (aktuell 27). Nur falls Gradle, AGP oder Kotlin damit nicht laufen: zusätzlich die neueste LTS (`jdk25-openjdk` unter Arch) und Gradle per `org.gradle.java.home` in der **lokalen** `~/.gradle/gradle.properties` darauf zeigen lassen (nie im Repo). | `java -version` |
+| JDK | System-OpenJDK (aktuell 27, Gradle 9.9 + AGP 9.5 laufen damit). Nur falls Gradle, AGP oder Kotlin damit nicht laufen: zusätzlich die neueste LTS (`jdk25-openjdk` unter Arch) und Gradle per `org.gradle.java.home` in der **lokalen** `~/.gradle/gradle.properties` darauf zeigen lassen (nie im Repo). | `java -version` |
 | Android-SDK | `~/Android/Sdk`, Command-Line-Tools von Google (`commandlinetools-linux_latest.zip` von `dl.google.com`) entpackt nach `~/Android/Sdk/cmdline-tools/latest`. Keine AUR-Pakete. | `ls ~/Android/Sdk` |
-| SDK-Pakete | `platform-tools`, `build-tools;37.0.0`, `platforms;android-37.0` | `sdkmanager --list_installed` |
+| SDK-Pakete | `platform-tools`, `build-tools;37.0.0`, `platforms;android-37.2` (= `compileSdk` 37.2; Gradle installiert fehlende Plattformen selbst nach) | `sdkmanager --list_installed` |
 | Emulator | `emulator`, `system-images;android-37.0;google_apis;x86_64`, AVD `Pixel10_API37` (Profil `pixel_10`). Braucht KVM (`/dev/kvm` für den User les- und schreibbar). | `emulator -list-avds` |
 | Umgebungsvariablen | `ANDROID_HOME=$HOME/Android/Sdk`; `PATH` um `cmdline-tools/latest/bin`, `platform-tools`, `emulator` erweitert. Alternativ `sdk.dir` in `local.properties` (gitignored). | `echo $ANDROID_HOME`, `adb version` |
 | Gerät | Emulator oder Handy mit USB-Debugging | `adb devices` |

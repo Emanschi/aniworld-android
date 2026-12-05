@@ -5,8 +5,12 @@ portiert von [dxmoc/aniworld-cli](https://github.com/dxmoc/aniworld-cli) (GPL-3.
 Compose, Material 3 mit eigenem dunklem Theme, **deutsche UI-Texte**. Gebaut und getestet wird lokal
 mit Gradle (Emulator oder Gerät).
 
-> Stand: Das Gradle-Projekt ist noch nicht angelegt. Die Struktur unten ist das Ziel und wird mit den
-> Schritten in [TODO.md](TODO.md) aufgebaut. Abweichungen hier nachtragen.
+> Stand: Gradle-Gerüst mit `:core` (Kotlin/JVM, JUnit 6) und `:app` (Compose, `compileSdk` 37.2,
+> `minSdk` 26) steht; die App zeigt nur einen Platzhalter. Der Rest der Struktur unten ist das Ziel und
+> wird mit den Schritten in [TODO.md](TODO.md) aufgebaut. Abweichungen hier nachtragen.
+
+Bauen und testen: `./gradlew :core:test :app:assembleDebug`, installieren mit
+`adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bytecode-Ziel ist Java 17.
 
 ## Module
 
