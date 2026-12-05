@@ -36,7 +36,9 @@ Gleicher Umfang wie die iOS-App, angepasst an Android:
 
 ## Selbst bauen
 
-Voraussetzungen: JDK 21 und das Android-SDK. Das Gradle-Projekt folgt in Kürze, danach:
+Voraussetzungen: ein aktuelles JDK, das Android-SDK (Plattform 37) und ein Emulator oder Android-Gerät.
+Die genaue Liste steht in [AGENTS.md](AGENTS.md#entwicklungsumgebung-zuerst-prüfen-pflicht). Das
+Gradle-Projekt folgt in Kürze, danach:
 
 ```bash
 ./gradlew :core:test :app:assembleDebug

@@ -111,5 +111,27 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   letzten Stand geändert haben (z. B. nach `git pull`/`fetch` oder beim Session-Start), muss er den
   jeweiligen User nicht nur im Chat, sondern zusätzlich per Desktop-Benachrichtigung (z. B. `notify-send`)
   informieren.
-- **Umgebung:** Installationen (Android-SDK, JDK, Pakete) nur nach Rückfrage. Bei Shells mit
-  Start-Banner (z. B. fastfetch) das Banner in Ausgaben ignorieren.
+- Bei Shells mit Start-Banner (z. B. fastfetch) das Banner in Ausgaben ignorieren.
+
+## Entwicklungsumgebung (zuerst prüfen, Pflicht)
+
+Bevor ein Agent Code schreibt, baut oder testet, prüft er auf dem jeweiligen Rechner, ob die Umgebung
+unten vollständig ist. Fehlt etwas, wird es **zuerst** installiert, erst danach wird entwickelt.
+Installationen, Downloads und Änderungen an Shell-Dateien (z. B. `~/.bashrc`) nur nach Rückfrage beim
+User; Lizenzen/Bedingungen bestätigt der User selbst. Wird eine Version hier geändert (z. B. neues
+`compileSdk`), die Liste im selben Commit anpassen.
+
+| Teil | Soll-Stand | Prüfen |
+|---|---|---|
+| JDK | System-OpenJDK (aktuell 27). Nur falls Gradle, AGP oder Kotlin damit nicht laufen: zusätzlich die neueste LTS (`jdk25-openjdk` unter Arch) und Gradle per `org.gradle.java.home` in der **lokalen** `~/.gradle/gradle.properties` darauf zeigen lassen (nie im Repo). | `java -version` |
+| Android-SDK | `~/Android/Sdk`, Command-Line-Tools von Google (`commandlinetools-linux_latest.zip` von `dl.google.com`) entpackt nach `~/Android/Sdk/cmdline-tools/latest`. Keine AUR-Pakete. | `ls ~/Android/Sdk` |
+| SDK-Pakete | `platform-tools`, `build-tools;37.0.0`, `platforms;android-37.0` | `sdkmanager --list_installed` |
+| Emulator | `emulator`, `system-images;android-37.0;google_apis;x86_64`, AVD `Pixel10_API37` (Profil `pixel_10`). Braucht KVM (`/dev/kvm` für den User les- und schreibbar). | `emulator -list-avds` |
+| Umgebungsvariablen | `ANDROID_HOME=$HOME/Android/Sdk`; `PATH` um `cmdline-tools/latest/bin`, `platform-tools`, `emulator` erweitert. Alternativ `sdk.dir` in `local.properties` (gitignored). | `echo $ANDROID_HOME`, `adb version` |
+| Gerät | Emulator oder Handy mit USB-Debugging | `adb devices` |
+
+Hinweise:
+- `sdkmanager` ist inzwischen ein Wrapper der neuen „Android CLI“ (`android sdk`); `--licenses` ist
+  nicht mehr nötig. Paketnamen in `--list` erscheinen mit `/`, bei der Installation gehen `;`.
+- Der Emulator speichert beim Beenden einen Quickboot-Snapshot (`default_boot`). Für einen frischen
+  Start ohne Snapshot: `emulator -avd Pixel10_API37 -no-snapshot-load -no-snapshot-save`.

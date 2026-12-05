@@ -8,8 +8,9 @@
 
 - [x] **0.1 Repo-Gerüst:** Lizenz, Regeln (`AGENTS.md`, `CONTRIBUTING-AGENTS.md`), README, Hinweise,
   `.gitignore`, TODO.
-- [ ] **0.2 Entwicklungsumgebung:** JDK 21 und Android-SDK (Command-Line-Tools nach `~/Android/Sdk`)
-  installieren, nur nach Rückfrage. Emulator-Image oder Gerät per `adb` einrichten.
+- [x] **0.2 Entwicklungsumgebung:** Android-SDK (Command-Line-Tools nach `~/Android/Sdk`), Plattform 37,
+  Emulator mit AVD `Pixel10_API37`. Soll-Stand und Prüfung in `AGENTS.md` („Entwicklungsumgebung“).
+  Ob Gradle mit JDK 27 läuft, zeigt 0.3 (sonst JDK 25 LTS).
 - [ ] **0.3 Gradle-Gerüst:** Wrapper, `gradle/libs.versions.toml`, Module `:core` (Kotlin/JVM) und
   `:app` (Compose, App-ID `io.github.emanschi.aniworldandroid`), leere App mit dunklem Theme, startet
   im Emulator. Leere `patchnotes.json` (Version `0.1.0`) und Lizenztext-Ordner anlegen.
