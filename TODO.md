@@ -1,0 +1,64 @@
+# TODO
+
+> Offene Aufgaben müssen laut `AGENTS.md` zuerst vollständig abgearbeitet werden, bevor andere
+> Änderungen vorgenommen werden. Jeder Punkt ist ein eigener kleiner Schritt (eigener Feature-Branch,
+> PR nach `dev`). Nach jedem Schritt auf das OK des Users warten.
+
+## Phase 0 – Grundlagen
+
+- [x] **0.1 Repo-Gerüst:** Lizenz, Regeln (`AGENTS.md`, `CONTRIBUTING-AGENTS.md`), README, Hinweise,
+  `.gitignore`, TODO.
+- [ ] **0.2 Entwicklungsumgebung:** JDK 21 und Android-SDK (Command-Line-Tools nach `~/Android/Sdk`)
+  installieren, nur nach Rückfrage. Emulator-Image oder Gerät per `adb` einrichten.
+- [ ] **0.3 Gradle-Gerüst:** Wrapper, `gradle/libs.versions.toml`, Module `:core` (Kotlin/JVM) und
+  `:app` (Compose, App-ID `io.github.emanschi.aniworldandroid`), leere App mit dunklem Theme, startet
+  im Emulator. Leere `patchnotes.json` (Version `0.1.0`) und Lizenztext-Ordner anlegen.
+- [ ] **0.4 Signatur:** Release-Signatur über lokale `keystore.properties` (nicht im Repo) vorbereiten;
+  Hinweis für den User, den Schlüssel zu sichern.
+- [ ] **0.5 CI (nur nach Rückfrage):** ein Workflow für `./gradlew :core:test` auf `ubuntu-latest`.
+
+## Phase 1 – Kern nach Kotlin (`:core`, Jsoup statt SwiftSoup)
+
+Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` des iOS-Repos.
+
+- [ ] **1.1** Modelle und `AniworldService`-Interface (aus `Models.swift`, `AniworldService.swift`).
+- [ ] **1.2** HTTP-Client (OkHttp oder `java.net.http`, Cookies inkl. optionalem `remember_token`,
+  User-Agent, Timeouts) aus `AniworldClient.swift`.
+- [ ] **1.3** Suche-Parser.
+- [ ] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`).
+- [ ] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen.
+- [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
+- [ ] **1.7** Genre- und Kalender-Parser (inkl. Paging).
+- [ ] **1.8** Extraktor VOE.
+- [ ] **1.9** Extraktor Vidmoly und weitere Hoster aus `Extractors/`.
+- [ ] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung).
+- [ ] **1.11** Statistik-Logik (WatchStats) mit Tests.
+
+## Phase 2 – Grundfunktionen der App
+
+- [ ] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
+  (untere Leiste wie iOS).
+- [ ] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON).
+- [ ] **2.3** Startseite.
+- [ ] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
+- [ ] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
+- [ ] **2.6** Player-Grundgerüst (Media3/ExoPlayer, HLS, Scrubber, Geschwindigkeit, Vollbild).
+- [ ] **2.7** Player-Extras: Intro/Outro festlegen und überspringen, Autoplay, Doppeltipp-Spulen,
+  Wischgesten, Bild-in-Bild, Hintergrundwiedergabe mit Medien-Benachrichtigung.
+- [ ] **2.8** Favoriten und Weiterschauen mit Fortschritt.
+- [ ] **2.9** Optionaler Konto-Login (`remember_token`) gegen das Gate auf `/r`.
+
+## Phase 3 – Erweiterte Funktionen
+
+- [ ] **3.1** Downloads (Media3-Download/WorkManager im App-Speicher, ganze Staffel bzw. nur ungesehene
+  Folgen, nur im WLAN, gesehene automatisch löschen, offline über die Serienseite abspielbar, Cover offline).
+- [ ] **3.2** Chromecast (offizielles Google-Cast-SDK; Lizenz vorher mit dem User klären; prüfen, ob der
+  eigene Web-Receiver aus dem iOS-Repo wiederverwendet werden kann).
+- [ ] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
+- [ ] **3.4** Benachrichtigungen bei neuen Folgen (WorkManager) und Streak-Erinnerung.
+- [ ] **3.5** Widget mit Glance.
+- [ ] **3.6** Sync über einen per Storage Access Framework gewählten Ordner (z. B. Google Drive);
+  Zusammenführen wie im iOS-Repo. Google-Drive-API erst später und nur nach Rückfrage.
+- [ ] **3.7** Patchnotes-Popup nach Updates, Update-Hinweis über die GitHub-API, „Fehler melden“-Link,
+  Lizenzen-Ansicht.
+- [ ] **3.8** App-Icon.
