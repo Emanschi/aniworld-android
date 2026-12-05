@@ -17,7 +17,8 @@
 - [x] **0.4 Signatur:** Release-Signatur über lokale `keystore.properties` (nicht im Repo) vorbereitet,
   Vorlage `keystore.properties.example`, Regeln in `AGENTS.md` („Signatur“). Den echten Schlüssel
   erzeugt und sichert der User selbst vor dem ersten Release.
-- [ ] **0.5 CI (nur nach Rückfrage):** ein Workflow für `./gradlew :core:test` auf `ubuntu-latest`.
+- [x] **0.5 CI:** `.github/workflows/tests.yml` führt `./gradlew :core:test` bei PRs nach `dev`/`main` auf
+  `ubuntu-latest` aus (JDK 25, Actions auf Commit-SHAs gepinnt).
 
 ## Phase 1 – Kern nach Kotlin (`:core`, Jsoup statt SwiftSoup)
 

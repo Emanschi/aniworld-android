@@ -41,7 +41,8 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 - **Keine kostenpflichtige Pipeline.** APKs werden **lokal** mit Gradle gebaut und im Emulator oder auf
   dem Gerät getestet. Release-APKs baut der User lokal, signiert sie mit seinem eigenen Schlüssel und
   lädt sie selbst hoch.
-- Erlaubt ist höchstens ein GitHub-Actions-Workflow, der Unit-Tests auf `ubuntu-latest` ausführt.
+- Erlaubt ist höchstens ein GitHub-Actions-Workflow, der Unit-Tests auf `ubuntu-latest` ausführt:
+  `.github/workflows/tests.yml` (`:core:test` bei PRs nach `dev`/`main`, Actions auf Commit-SHAs gepinnt).
   Kein macOS-Runner, keine Release- oder APK-Builds in der CI, keine Secrets in der CI.
 - **Workflows (`.github/workflows/**`) und Release-Skripte (`scripts/**`) dürfen nur nach vorheriger
   Rückfrage beim User angelegt oder geändert werden.** Das gilt auch für scheinbar kleine Änderungen
