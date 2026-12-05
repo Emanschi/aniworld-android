@@ -24,7 +24,12 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 - Commits nur **lokal**. Vor jedem `git push` (egal welcher Branch) dem User Bescheid sagen und
   **auf seine ausdrückliche Bestätigung warten**. Eine frühere Freigabe gilt nicht für spätere Pushes.
 - Push nur per SSH (`git@github.com:Emanschi/aniworld-android.git`).
-- Keine Force-Pushes, kein Löschen von Remote-Branches oder Tags, keine Release-Tags (`v*`) ohne Freigabe.
+- **Mergen und Branches löschen:** Ein Agent darf Pull Requests (z. B. mit `gh pr merge`) mergen und
+  bereits gemergte Feature-Branches (lokal und auf GitHub) löschen, aber **jedes Mal erst nach
+  ausdrücklicher Bestätigung des Users** für genau diese Aktion. Fremde Branches nur, wenn der User es
+  sagt. Merges nach `main` zusätzlich nur laut „Release“ unten.
+- Keine Force-Pushes, kein Löschen von Tags oder ungemergten Branches, keine Release-Tags (`v*`) ohne
+  Freigabe.
 - Commits und Tags nur mit der GitHub-noreply-Adresse der jeweiligen Person, nie mit einer privaten
   E-Mail (`git config user.email` vor dem ersten Commit prüfen): Emanschi
   `176057845+Emanschi@users.noreply.github.com`, Axsel1 `274859569+Axsel1-eins@users.noreply.github.com`.
@@ -51,8 +56,20 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 2. `versionName` und `versionCode` in `app/build.gradle.kts` erhöhen (per PR nach `dev`).
 3. `dev` nach `main` mergen.
 4. Auf `main` den Tag `vX.Y.Z` setzen und (nach Freigabe) pushen.
-5. Der User baut die signierte Release-APK lokal und erstellt das GitHub-Release mit den Patchnotes.
+5. Der User baut die signierte Release-APK lokal (`./gradlew :app:assembleRelease` →
+   `app/build/outputs/apk/release/app-release.apk`) und erstellt das GitHub-Release mit den Patchnotes.
    Tags nicht löschen oder verschieben; Fehler per PR beheben und eine neue Patch-Version taggen.
+
+### Signatur
+
+- Signiert wird mit dem Release-Schlüssel des Users. Gradle liest ihn aus der lokalen
+  `keystore.properties` im Repo-Ordner (Vorlage: `keystore.properties.example`). Fehlt die Datei, entsteht
+  nur `app-release-unsigned.apk`.
+- Keystore, Passwörter und `keystore.properties` kommen nie ins Repo, nie in die CI und nie in Chat,
+  Logs oder Commit-Messages. Agents erzeugen, lesen oder ändern den echten Schlüssel nicht.
+- Alle Releases müssen mit demselben Schlüssel signiert sein, sonst lassen sich Updates nicht über die
+  installierte App installieren. Der Schlüssel muss deshalb gesichert sein (z. B. in einem
+  Passwort-Manager).
 
 ## Lizenzen & Pflichtangaben (immer!)
 
