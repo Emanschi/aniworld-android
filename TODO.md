@@ -50,7 +50,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 ## Phase 2 – Grundfunktionen der App
 
-- [ ] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
+- [x] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
   (untere Leiste wie iOS).
 - [ ] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
   alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
