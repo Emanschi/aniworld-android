@@ -170,6 +170,9 @@ private fun CardButton(text: String, color: Color, onClick: () -> Unit, modifier
     )
 }
 
+/** Breite des Intro-Editors; die Bedienelemente des Players weichen um so viel aus. */
+val INTRO_EDITOR_WIDTH = 340.dp
+
 /** Seitliches Feld zum Festlegen von Intro- und Outro-Zeiten, während das Video weiterläuft. */
 @Composable
 fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -185,7 +188,7 @@ fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> U
 
     Column(
         modifier
-            .width(340.dp)
+            .width(INTRO_EDITOR_WIDTH)
             .fillMaxHeight()
             .background(AniworldColors.Background.copy(alpha = 0.96f))
             .padding(16.dp),
