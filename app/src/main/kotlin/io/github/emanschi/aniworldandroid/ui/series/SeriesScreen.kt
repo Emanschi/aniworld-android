@@ -117,7 +117,7 @@ fun SeriesScreen(
     onPlay: PlayEpisode,
     onResume: (WatchEntry) -> Unit,
 ) {
-    val vm = appViewModel(key = "series-${series.slug}") { SeriesViewModel(it.service, it.library, series) }
+    val vm = appViewModel(key = "series-${series.slug}") { SeriesViewModel(it.service, it.library, series, it.stats) }
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.state.collectAsStateWithLifecycle()
     val settings by LocalAppContainer.current.settings.state.collectAsStateWithLifecycle()

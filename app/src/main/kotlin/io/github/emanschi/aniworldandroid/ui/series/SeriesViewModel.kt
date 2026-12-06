@@ -8,6 +8,7 @@ import io.github.emanschi.aniworldandroid.core.SeasonRef
 import io.github.emanschi.aniworldandroid.core.SeriesDetail
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.data.LibraryRepository
+import io.github.emanschi.aniworldandroid.data.StatsRepository
 import io.github.emanschi.aniworldandroid.ui.components.LoadPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -41,6 +42,7 @@ class SeriesViewModel(
     private val service: AniworldService,
     val library: LibraryRepository,
     private val series: SeriesSummary,
+    private val stats: StatsRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SeriesUiState())
     val state = _state.asStateFlow()
@@ -63,6 +65,7 @@ class SeriesViewModel(
             try {
                 val detail = service.seriesDetail(series.slug)
                 _state.update { it.copy(detail = detail, detailPhase = LoadPhase.Loaded) }
+                stats.noteSeries(detail)
                 library.refreshCover(summary())
                 val numbers = detail.seasons.map { it.number }
                 val preferred = library.current.lastWatched(series.slug)?.episode?.season

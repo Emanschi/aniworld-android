@@ -1,5 +1,9 @@
 package io.github.emanschi.aniworldandroid.ui.home
 
+import io.github.emanschi.aniworldandroid.core.stats.StatsPeriod
+import io.github.emanschi.aniworldandroid.ui.stats.RecapBanner
+import io.github.emanschi.aniworldandroid.ui.stats.RecapPrompt
+import io.github.emanschi.aniworldandroid.ui.stats.RecapStory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,7 +115,12 @@ fun HomeScreen(
     val sections by vm.sections.collectAsStateWithLifecycle()
     val phase by vm.phase.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val statsRepo = io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.stats
+    var recapCandidate by remember { mutableStateOf(RecapPrompt.candidate(context, statsRepo)) }
+    var recapPeriod by remember { mutableStateOf<StatsPeriod?>(null) }
 
+    recapPeriod?.let { p -> RecapStory(p, statsRepo.stats(p), onClose = { recapPeriod = null }) }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { vm.load(force = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -119,6 +128,16 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             item(key = "greeting") { Greeting(onOpenCalendar) }
+            recapCandidate?.let { period ->
+                item(key = "recap") {
+                    RecapBanner(
+                        period,
+                        onOpen = { RecapPrompt.markSeen(context, period); recapCandidate = null; recapPeriod = period },
+                        onDismiss = { RecapPrompt.markSeen(context, period); recapCandidate = null },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
             item(key = "continue") {
                 if (library.history.isEmpty()) EmptyHistoryCard()
                 else ContinueRow(library.history, onResume, onOpenSeries, vm::removeFromHistory)

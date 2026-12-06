@@ -24,7 +24,10 @@
       "Nach einem Update zeigt die App einmal, was neu ist; alle Patchnotes stehen in den Einstellungen.",
       "Folgen lassen sich herunterladen – einzeln über den Download-Pfeil oder als ganze Staffel bzw. nur die ungesehenen Folgen über das Menü der Serie.",
       "Neue Downloads-Ansicht (Favoriten, Pfeil oben) mit belegtem Speicher; heruntergeladene Folgen laufen auch ohne Internet.",
-      "Einstellungen „Nur im WLAN herunterladen“ und „Gesehene Folgen automatisch löschen“."
+      "Einstellungen „Nur im WLAN herunterladen“ und „Gesehene Folgen automatisch löschen“.",
+      "Neue Statistik-Ansicht (Weiterschauen, Symbol oben oder Einstellungen) mit Sehzeit, Top-Serien, Genres, Rhythmus und Fun Facts pro Monat, Jahr oder gesamt.",
+      "Täglicher Streak: Jede ganz geschaute Folge zählt, im Player erscheint ein kurzer Hinweis, wenn der Streak wächst.",
+      "Monatsrückblick: In der ersten Woche eines Monats erscheint auf der Startseite der Rückblick auf den Vormonat."
     ]
   }
 ]
