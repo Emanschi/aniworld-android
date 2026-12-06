@@ -74,7 +74,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [ ] **3.5** Widget mit Glance.
 - [ ] **3.6** Sync über einen per Storage Access Framework gewählten Ordner (z. B. Google Drive);
   Zusammenführen wie im iOS-Repo. Google-Drive-API erst später und nur nach Rückfrage.
-- [ ] **3.7** Patchnotes-Popup nach Updates, Update-Hinweis über die GitHub-API, „Fehler melden“-Link,
+- [x] **3.7** Patchnotes-Popup nach Updates, Update-Hinweis über die GitHub-API mit Installation per
+  Knopfdruck (APK aus dem GitHub-Release über den System-Installer), „Fehler melden“-Link,
   Lizenzen-Ansicht (Katalog mit allen Einträgen aus `THIRD_PARTY_NOTICES.md`, Texte aus
   `app/src/main/assets/licenses/`).
 - [ ] **3.8** App-Icon.

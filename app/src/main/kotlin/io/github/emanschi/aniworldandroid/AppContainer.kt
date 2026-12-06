@@ -10,6 +10,7 @@ import io.github.emanschi.aniworldandroid.data.AuthStore
 import io.github.emanschi.aniworldandroid.data.LibraryRepository
 import io.github.emanschi.aniworldandroid.data.SettingsRepository
 import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
+import io.github.emanschi.aniworldandroid.update.UpdateManager
 
 /**
  * Gemeinsame Objekte der App (Gegenstück zu `AppEnvironment` unter iOS). Screens bekommen sie über
@@ -24,7 +25,13 @@ class AppContainer(context: Context) {
         http = HttpClient(OkHttpTransport(cookieJar = auth)),
         genreCacheDirectory = appContext.cacheDir.resolve("genres"),
     )
+    /** Gab es schon Daten, ist das kein Erststart (für die Patchnotes nach einem Update). */
+    val hadLibraryBefore = appContext.filesDir.resolve("library.json").exists()
     val library = LibraryRepository(appContext.filesDir.resolve("library.json"))
+    val updates = UpdateManager(
+        appContext,
+        runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "0.0.0",
+    )
     val settings = SettingsRepository(appContext.getSharedPreferences("settings", Context.MODE_PRIVATE))
     val playback = PlaybackCoordinator(appContext, service, library)
 

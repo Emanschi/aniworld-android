@@ -24,6 +24,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Bei jedem Start bzw. jeder Rückkehr nach Updates suchen (höchstens einmal pro Minute).
+        (application as AniworldApplication).container.updates.check()
+    }
+
     override fun onStop() {
         super.onStop()
         // Bibliothek sofort sichern, falls das System die App im Hintergrund beendet.
