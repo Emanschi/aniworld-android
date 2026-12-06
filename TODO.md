@@ -34,7 +34,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen) kommt mit 2.2.
 - [x] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`/`v2-listcard`, Rückfall aufs alte
   Design; bei Reitern nur der aktive).
-- [ ] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen.
+- [x] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen, FSK, Genres
+  (`GenreParser.genreRef` vorgezogen) und Umschreiben alter Adressen (`normalizeLegacyUrl`).
 - [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
 - [ ] **1.7** Genre- und Kalender-Parser (inkl. Paging).
 - [ ] **1.8** Extraktor VOE.
@@ -46,7 +47,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 - [ ] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
   (untere Leiste wie iOS).
-- [ ] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON).
+- [ ] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
+  alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
 - [ ] **2.3** Startseite.
 - [ ] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
 - [ ] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
