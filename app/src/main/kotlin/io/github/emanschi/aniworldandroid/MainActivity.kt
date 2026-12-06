@@ -23,4 +23,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        // Bibliothek sofort sichern, falls das System die App im Hintergrund beendet.
+        (application as AniworldApplication).container.library.flush()
+    }
 }

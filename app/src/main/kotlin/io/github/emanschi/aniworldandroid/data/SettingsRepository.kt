@@ -1,0 +1,97 @@
+package io.github.emanschi.aniworldandroid.data
+
+import android.content.SharedPreferences
+import io.github.emanschi.aniworldandroid.core.StreamLanguage
+import io.github.emanschi.aniworldandroid.core.StreamPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Einstellungen der App (Gegenstück zu `SettingsStore`; Downloads, Mitteilungen usw. kommen mit Phase 3). */
+data class AppSettings(
+    val languagePriority: List<StreamLanguage> = StreamPreferences.Default.languagePriority,
+    val hosterPriority: List<String> = StreamPreferences.Default.hosterPriority,
+    /** Nächste Folge automatisch abspielen. */
+    val autoplayNext: Boolean = true,
+    /** Countdown vor dem Autoplay in Sekunden. */
+    val autoplayCountdown: Int = 8,
+    /** Länge des manuellen „Intro überspringen“ in Sekunden. */
+    val introSkipSeconds: Int = 85,
+    /** Sprung-Button bei Intro und Outro. */
+    val enableSkipDetection: Boolean = true,
+    val autoSkipIntro: Boolean = false,
+    val autoSkipEnding: Boolean = false,
+    /** Mit Autoplay: beim Outro gleich zur nächsten Folge. */
+    val autoNextOnOutro: Boolean = false,
+    /** Vor dem Abspielen prüfen, ob die Segmente laden (langsamer, zuverlässiger). */
+    val verifyStreams: Boolean = true,
+) {
+    val streamPreferences: StreamPreferences get() = StreamPreferences(languagePriority, hosterPriority)
+
+    companion object {
+        /** Entfernt Doppelte und hängt fehlende Sprachen an, damit immer alle drei da sind. */
+        fun normalize(list: List<StreamLanguage>): List<StreamLanguage> =
+            list.distinct() + StreamLanguage.entries.filter { it !in list }
+    }
+}
+
+/** Einstellungen in SharedPreferences, mit denselben Schlüsseln wie die iOS-App (`settings.*`). */
+class SettingsRepository(private val prefs: SharedPreferences) {
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<AppSettings> = _state.asStateFlow()
+    val current: AppSettings get() = _state.value
+
+    fun update(transform: (AppSettings) -> AppSettings) {
+        val old = _state.value
+        val new = transform(old).let { it.copy(languagePriority = AppSettings.normalize(it.languagePriority)) }
+        if (new == old) return
+        _state.value = new
+        save(new)
+    }
+
+    private fun load(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            languagePriority = prefs.getString(K_LANGUAGES, null)?.split(',')?.mapNotNull(StreamLanguage::fromKey)
+                ?.let(AppSettings::normalize) ?: d.languagePriority,
+            hosterPriority = prefs.getString(K_HOSTERS, null)?.split(',')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+                ?: d.hosterPriority,
+            autoplayNext = prefs.getBoolean(K_AUTOPLAY, d.autoplayNext),
+            autoplayCountdown = prefs.getInt(K_COUNTDOWN, d.autoplayCountdown).coerceIn(3, 20),
+            introSkipSeconds = prefs.getInt(K_INTRO_SECONDS, d.introSkipSeconds).coerceIn(30, 150),
+            enableSkipDetection = prefs.getBoolean(K_SKIP_DETECTION, d.enableSkipDetection),
+            autoSkipIntro = prefs.getBoolean(K_AUTO_INTRO, d.autoSkipIntro),
+            autoSkipEnding = prefs.getBoolean(K_AUTO_ENDING, d.autoSkipEnding),
+            autoNextOnOutro = prefs.getBoolean(K_NEXT_ON_OUTRO, d.autoNextOnOutro),
+            verifyStreams = prefs.getBoolean(K_VERIFY, d.verifyStreams),
+        )
+    }
+
+    private fun save(s: AppSettings) {
+        prefs.edit()
+            .putString(K_LANGUAGES, s.languagePriority.joinToString(",") { it.key })
+            .putString(K_HOSTERS, s.hosterPriority.joinToString(","))
+            .putBoolean(K_AUTOPLAY, s.autoplayNext)
+            .putInt(K_COUNTDOWN, s.autoplayCountdown)
+            .putInt(K_INTRO_SECONDS, s.introSkipSeconds)
+            .putBoolean(K_SKIP_DETECTION, s.enableSkipDetection)
+            .putBoolean(K_AUTO_INTRO, s.autoSkipIntro)
+            .putBoolean(K_AUTO_ENDING, s.autoSkipEnding)
+            .putBoolean(K_NEXT_ON_OUTRO, s.autoNextOnOutro)
+            .putBoolean(K_VERIFY, s.verifyStreams)
+            .apply()
+    }
+
+    private companion object {
+        const val K_LANGUAGES = "settings.languagePriority"
+        const val K_HOSTERS = "settings.hosterPriority"
+        const val K_AUTOPLAY = "settings.autoplayNext"
+        const val K_COUNTDOWN = "settings.autoplayCountdown"
+        const val K_INTRO_SECONDS = "settings.introSkipSeconds"
+        const val K_SKIP_DETECTION = "settings.enableSkipDetection"
+        const val K_AUTO_INTRO = "settings.autoSkipIntro"
+        const val K_AUTO_ENDING = "settings.autoSkipEnding"
+        const val K_NEXT_ON_OUTRO = "settings.autoNextOnOutro"
+        const val K_VERIFY = "settings.verifyStreams"
+    }
+}
