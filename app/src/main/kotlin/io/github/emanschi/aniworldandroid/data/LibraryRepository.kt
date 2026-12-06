@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import io.github.emanschi.aniworldandroid.core.library.LibraryState
+import io.github.emanschi.aniworldandroid.core.library.apply
+import io.github.emanschi.aniworldandroid.core.library.exportState
 import java.io.File
 
 /** Unveränderlicher Stand der Bibliothek für die Oberfläche. */
@@ -82,6 +85,7 @@ class LibraryRepository(private val file: File) {
     fun resetAll() {
         library.resetAll()
         publish()
+        onChange?.invoke()
         flush()
     }
 
@@ -92,9 +96,23 @@ class LibraryRepository(private val file: File) {
         write(LibraryJson.encode(library))
     }
 
+    // Abgleich (Ordner-Sync)
+
+    /** Wird nach jeder lokalen Änderung aufgerufen, nicht nach [apply]. */
+    var onChange: (() -> Unit)? = null
+
+    /** Der synchronisierbare Stand. */
+    fun exportState(): LibraryState = library.exportState()
+
+    /** Ersetzt die Bibliothek durch einen zusammengeführten Stand (ohne [onChange]). */
+    fun apply(merged: LibraryState) {
+        if (library.apply(merged)) publish()
+    }
+
     private fun change(block: () -> Unit) {
         block()
         publish()
+        onChange?.invoke()
     }
 
     private fun publish() {

@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         // Neue Folgen beim Öffnen prüfen (höchstens alle 30 Minuten) und Hintergrund-Prüfung planen.
         lifecycleScope.launch { container.episodeWatcher.runIfDue() }
         RefreshWorker.schedule(this, container.settings)
+        container.sync.onForeground()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
         // Bibliothek sofort sichern, falls das System die App im Hintergrund beendet.
         val container = (application as AniworldApplication).container
         container.library.flush()
+        container.sync.onBackground()
         container.streakReminders.reschedule()
         container.widgets.requestUpdate()
     }
