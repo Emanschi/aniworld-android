@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund des App-Icons: durchscheinende Platte mit weißem, abgerundetem Play-Symbol
+     (Maße aus scripts/make_icon.py der iOS-App, 1024er-Koordinaten auf die 72-dp-Sichtfläche). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <!-- Platte: halbe Seite 330, Radius 150 -->
+        <path
+            android:fillColor="#21FFFFFF"
+            android:strokeColor="#4DFFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M332,182 H692 A150,150 0 0 1 842,332 V692 A150,150 0 0 1 692,842 H332 A150,150 0 0 1 182,692 V332 A150,150 0 0 1 332,182 Z" />
+        <!-- Schatten des Dreiecks -->
+        <path
+            android:fillColor="#331E0A50"
+            android:strokeColor="#331E0A50"
+            android:strokeWidth="92"
+            android:strokeLineJoin="round"
+            android:pathData="M422,353 L422,703 L711,528 Z" />
+        <!-- Play-Dreieck, Ecken mit Radius 36 gerundet (Kontur 2 × 36 mit runden Ecken) -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="72"
+            android:strokeLineJoin="round"
+            android:pathData="M422,337 L422,687 L711,512 Z" />
+    </group>
+</vector>

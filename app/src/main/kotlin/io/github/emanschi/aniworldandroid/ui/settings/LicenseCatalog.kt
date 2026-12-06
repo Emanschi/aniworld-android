@@ -28,7 +28,7 @@ object LicenseCatalog {
             "Copyright © dxmoc", GPL, "https://github.com/dxmoc/aniworld-cli", "GPL-3.0",
         ),
         LicenseItem(
-            "aniworld-ios", "Vorlage für Funktionen, Texte und Kern-Logik; Testdaten",
+            "aniworld-ios", "Vorlage für Funktionen, Texte, Kern-Logik und App-Icon; Testdaten",
             "Copyright © Emanschi und Mitwirkende", GPL, "https://github.com/Emanschi/aniworld-ios", "GPL-3.0",
         ),
         LicenseItem("jsoup", "HTML lesen", "Copyright © 2009–2026 Jonathan Hedley", "MIT License", "https://jsoup.org", "jsoup"),
