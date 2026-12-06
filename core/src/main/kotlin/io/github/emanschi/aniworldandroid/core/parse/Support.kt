@@ -53,5 +53,31 @@ internal object Support {
         return url.substringBefore('#').substringBefore('?') + "?" + withFormat + fragment
     }
 
+    /**
+     * Schreibt alte Adressen (`/anime/stream/...`, `/filme/film-<n>`, z. B. aus gespeicherten Bibliotheken
+     * oder Downloads) auf die heutigen Pfade `/anime/<slug>/staffel-<n>/episode-<m>` um.
+     */
+    fun normalizeLegacyUrl(url: String, baseUrl: String): String {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return url
+        val host = uri.host?.lowercase() ?: return url
+        val baseHost = runCatching { URI(baseUrl).host?.lowercase() }.getOrNull() ?: return url
+        if (host != baseHost) return url
+        val parts = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }.toMutableList()
+        if (parts.size < 2 || parts[0] != "anime") return url
+        if (parts.size >= 3 && parts[1] == "stream") parts.removeAt(1)
+        if (parts.size >= 3 && parts[2] == "filme") {
+            parts[2] = "staffel-0"
+            if (parts.size >= 4) FILM.matchEntire(parts[3])?.let { parts[3] = "episode-${it.groupValues[1]}" }
+        }
+        return absoluteUrl("/" + parts.joinToString("/"), baseUrl) ?: url
+    }
+
+    /** Gruppen (0 = ganzer Treffer) des ersten Treffers von `pattern` in `text`, sonst null. */
+    fun match(pattern: String, text: String, ignoreCase: Boolean = false): List<String>? {
+        val regex = if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
+        return regex.find(text)?.groupValues
+    }
+
     private val TAG = Regex("<[^>]+>")
+    private val FILM = Regex("^film-(\\d+)$")
 }
