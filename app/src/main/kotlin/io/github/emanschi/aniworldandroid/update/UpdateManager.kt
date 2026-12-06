@@ -12,6 +12,7 @@ import io.github.emanschi.aniworldandroid.core.update.AppUpdate
 import io.github.emanschi.aniworldandroid.core.update.GitHubReleases
 import io.github.emanschi.aniworldandroid.core.update.PatchNoteEntry
 import io.github.emanschi.aniworldandroid.core.update.PatchNotes
+import io.github.emanschi.aniworldandroid.notify.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -91,28 +92,44 @@ class UpdateManager(context: Context, private val installedVersion: String) {
         val previous = _check.value
         _check.value = CheckState.Checking
         scope.launch {
-            val outcome: CheckState? = withContext(Dispatchers.IO) {
-                try {
-                    val request = Request.Builder()
-                        .url(GitHubReleases.API_LATEST)
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "AniWorld-Android/$installedVersion")
-                        .build()
-                    client.newCall(request).execute().use { response ->
-                        prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-                        // 404 ohne Release, 403 beim Limit: still bleiben.
-                        if (!response.isSuccessful) return@use null
-                        val body = response.body.string()
-                        prefs.edit().putString(KEY_CACHE, body).apply()
-                        GitHubReleases.parseLatest(body, installedVersion)
-                            ?.let { CheckState.Available(it) } ?: CheckState.UpToDate
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            }
-            _check.value = outcome ?: (previous as? CheckState.Available ?: CheckState.Unavailable)
+            _check.value = fetchLatest() ?: (previous as? CheckState.Available ?: CheckState.Unavailable)
         }
+    }
+
+    /** Fragt GitHub nach dem neuesten Release; `null` bei Fehlern (offline, Limit, kein Release). */
+    private suspend fun fetchLatest(): CheckState? = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url(GitHubReleases.API_LATEST)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "AniWorld-Android/$installedVersion")
+                .build()
+            client.newCall(request).execute().use { response ->
+                prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+                // 404 ohne Release, 403 beim Limit: still bleiben.
+                if (!response.isSuccessful) return@use null
+                val body = response.body.string()
+                prefs.edit().putString(KEY_CACHE, body).apply()
+                GitHubReleases.parseLatest(body, installedVersion)
+                    ?.let { CheckState.Available(it) } ?: CheckState.UpToDate
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Im Hintergrund: meldet eine neue Version einmal per Mitteilung (Gegenstück zu `checkAndNotify`). */
+    suspend fun checkAndNotify() {
+        val outcome = fetchLatest()
+        if (outcome != null && _check.value != CheckState.Checking) _check.value = outcome
+        val update = (outcome as? CheckState.Available)?.update ?: return
+        if (prefs.getString(KEY_NOTIFIED, null) == update.version) return
+        if (!Notifier.canNotify(appContext)) return
+        Notifier.post(
+            appContext, Notifier.CHANNEL_UPDATES, "app-update",
+            "Update verfügbar: AniWorld ${update.version}", "Tippe, um die neue Version zu installieren.",
+        )
+        prefs.edit().putString(KEY_NOTIFIED, update.version).apply()
     }
 
     fun postpone() {
@@ -253,6 +270,7 @@ class UpdateManager(context: Context, private val installedVersion: String) {
         private const val KEY_LAST_CHECK = "lastCheck"
         private const val KEY_CACHE = "cachedRelease"
         private const val KEY_SEEN_NOTES = "seenPatchNotes"
+        private const val KEY_NOTIFIED = "notifiedVersion"
         private const val THROTTLE_MILLIS = 60_000L
     }
 }

@@ -11,6 +11,9 @@ import io.github.emanschi.aniworldandroid.data.LibraryRepository
 import io.github.emanschi.aniworldandroid.data.SettingsRepository
 import io.github.emanschi.aniworldandroid.data.StatsRepository
 import io.github.emanschi.aniworldandroid.download.DownloadRepository
+import io.github.emanschi.aniworldandroid.notify.EpisodeWatcher
+import io.github.emanschi.aniworldandroid.notify.StreakReminderScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
 import io.github.emanschi.aniworldandroid.update.UpdateManager
 
@@ -38,6 +41,11 @@ class AppContainer(context: Context) {
     val stats = StatsRepository(appContext.filesDir.resolve("stats.json"), appContext.getSharedPreferences("stats", Context.MODE_PRIVATE))
     val playback = PlaybackCoordinator(appContext, service, library)
     val downloads = DownloadRepository(appContext, service, settings, library)
+    val episodeWatcher = EpisodeWatcher(appContext, service, library, settings)
+    val streakReminders = StreakReminderScheduler(appContext, stats, settings).also { it.start() }
+
+    /** Von einem Tap auf eine „Neue Folge“-Mitteilung gesetzt; die Oberfläche öffnet die Serie. */
+    val pendingOpenSeries = MutableStateFlow<SeriesSummary?>(null)
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
     fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)
