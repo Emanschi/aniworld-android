@@ -54,6 +54,10 @@ object LicenseCatalog {
             "AndroidX Media3 (ExoPlayer)", "Video-Wiedergabe (HLS), Player-Oberfläche, Medien-Benachrichtigung, Downloads",
             AOSP, APACHE, "https://developer.android.com/media/media3", "Apache-2.0",
         ),
+        LicenseItem(
+            "AndroidX WorkManager", "Hintergrund-Prüfung auf neue Folgen und Updates, Streak-Erinnerungen",
+            AOSP, APACHE, "https://developer.android.com/jetpack/androidx/releases/work", "Apache-2.0",
+        ),
     )
 
     fun text(context: Context, item: LicenseItem): String? =

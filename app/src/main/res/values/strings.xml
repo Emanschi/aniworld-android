@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">AniWorld</string>
     <string name="downloads_channel">Downloads</string>
+    <string name="channel_new_episodes">Neue Folgen</string>
+    <string name="channel_app_updates">App-Updates</string>
+    <string name="channel_streak">Streak-Erinnerung</string>
 </resources>

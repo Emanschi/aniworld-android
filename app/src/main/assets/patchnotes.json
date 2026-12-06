@@ -27,7 +27,11 @@
       "Einstellungen „Nur im WLAN herunterladen“ und „Gesehene Folgen automatisch löschen“.",
       "Neue Statistik-Ansicht (Weiterschauen, Symbol oben oder Einstellungen) mit Sehzeit, Top-Serien, Genres, Rhythmus und Fun Facts pro Monat, Jahr oder gesamt.",
       "Täglicher Streak: Jede ganz geschaute Folge zählt, im Player erscheint ein kurzer Hinweis, wenn der Streak wächst.",
-      "Monatsrückblick: In der ersten Woche eines Monats erscheint auf der Startseite der Rückblick auf den Vormonat."
+      "Monatsrückblick: In der ersten Woche eines Monats erscheint auf der Startseite der Rückblick auf den Vormonat.",
+      "Mitteilungen bei neuen Folgen deiner Favoriten: Die App prüft sie regelmäßig im Hintergrund, ein Tippen öffnet die Serie.",
+      "Mitteilung, wenn eine neue App-Version erscheint (in den Einstellungen abschaltbar).",
+      "Streak-Erinnerung zur gewünschten Uhrzeit, mit „Letzte Chance“-Hinweis am Abend.",
+      "Statistik zählt Genres jetzt auch, wenn du direkt aus „Weiterschauen“ startest."
     ]
   }
 ]
