@@ -31,3 +31,9 @@ class FakeHttp(private val routes: Map<String, Canned> = emptyMap()) : HttpFetch
         fun code(code: Int) = Canned(code)
     }
 }
+
+/** Liest gespeicherte Seiten aus `src/test/resources/fixtures/` (Gegenstück zu `Fixture` im iOS-Repo). */
+object Fixture {
+    fun text(name: String): String =
+        checkNotNull(Fixture::class.java.getResource("/fixtures/$name")) { "Fixture fehlt: $name" }.readText()
+}
