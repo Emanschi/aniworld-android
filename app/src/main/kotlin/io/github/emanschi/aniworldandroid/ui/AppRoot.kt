@@ -44,6 +44,9 @@ import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.ui.components.EmptyStateView
 import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
 import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
+import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
+import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
+import io.github.emanschi.aniworldandroid.ui.search.SearchScreen
 import io.github.emanschi.aniworldandroid.ui.settings.CustomSkipListScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicenseDetailScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicensesScreen
@@ -69,6 +72,10 @@ object Routes {
     const val LICENSE = "licenses/{index}"
     const val CUSTOM_SKIPS = "custom-skips"
     const val CALENDAR = "calendar"
+    const val ALL_SERIES = "all-series"
+    const val GENRE = "genre/{slug}?name={name}"
+
+    fun genre(slug: String, name: String) = "genre/${Uri.encode(slug)}?name=${Uri.encode(name)}"
     const val SERIES = "series/{slug}?title={title}&url={url}&cover={cover}"
 
     fun series(s: SeriesSummary): String =
@@ -120,7 +127,22 @@ fun AppRoot(container: AppContainer) {
                         )
                     }
                     composable(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
-                    composable(Tab.Search.route) { Placeholder("Suche") }
+                    composable(Tab.Search.route) {
+                        SearchScreen(onOpenSeries = openSeries, onOpenAllSeries = { nav.navigate(Routes.ALL_SERIES) })
+                    }
+                    composable(Routes.ALL_SERIES) { AllSeriesScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    composable(
+                        Routes.GENRE,
+                        arguments = listOf("slug", "name").map { navArgument(it) { type = NavType.StringType; defaultValue = "" } },
+                    ) { entry ->
+                        val slug = entry.arguments?.getString("slug").orEmpty()
+                        GenreSeriesScreen(
+                            slug = slug,
+                            name = entry.arguments?.getString("name").orEmpty().ifEmpty { slug },
+                            onBack = { nav.popBackStack() },
+                            onOpenSeries = openSeries,
+                        )
+                    }
                     composable(Tab.History.route) { Placeholder("Weiterschauen") }
                     composable(Tab.Favorites.route) { Placeholder("Favoriten") }
                     composable(Tab.Settings.route) {
