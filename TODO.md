@@ -29,8 +29,9 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **1.2** HTTP-Client aus `HTTPClient.swift`: OkHttp-Transport (Cookies über austauschbaren
   `CookieJar`, User-Agent, Timeouts, Status-Prüfung), Drosselung pro Host, Wiederholung bei 429/5xx und
   Netzfehlern, Cloudflare-/Gate-Erkennung. Das dauerhafte `remember_token` kommt mit 2.9.
-- [ ] **1.3** Suche-Parser. Dabei kotlinx.serialization einführen (JSON der Suche; später auch zum
-  Speichern der Modelle, Schlüssel kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen).
+- [x] **1.3** Suche-Parser (`/api/search/suggest` und altes Array-Format) mit kotlinx.serialization-json
+  und jsoup (Entitäten). Das Serialization-Plugin für `@Serializable`-Modelle (Speichern, Schlüssel
+  kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen) kommt mit 2.2.
 - [ ] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`).
 - [ ] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen.
 - [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
