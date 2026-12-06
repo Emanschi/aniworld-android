@@ -165,6 +165,40 @@ object CastProtocol {
     /** Antworten, mit denen der Empfänger ein LOAD oder einen Befehl ablehnt. */
     val MEDIA_ERRORS = setOf("LOAD_FAILED", "INVALID_REQUEST", "INVALID_PLAYER_STATE")
 
+    /** Eingehende Nachricht, fertig ausgewertet (die App braucht so kein JSON). */
+    sealed interface Incoming {
+        /** Lebenszeichen des Geräts; mit PONG an [from] beantworten. */
+        data class Ping(val from: String) : Incoming
+        /** Das Gerät (nicht nur eine App) beendet die Verbindung. */
+        data object Closed : Incoming
+        data class Receiver(val status: ReceiverStatus) : Incoming
+        data object LaunchError : Incoming
+        data class Media(val status: MediaStatus) : Incoming
+        /** LOAD oder ein Befehl wurde abgelehnt. */
+        data object MediaError : Incoming
+    }
+
+    /** Wertet eine Nachricht aus; `null` bei unbekannten oder unwichtigen Nachrichten. */
+    fun incoming(message: CastMessage, appId: String): Incoming? {
+        val json = parse(message.payload) ?: return null
+        val type = type(json)
+        return when (message.namespace) {
+            HEARTBEAT_NS -> if (type == "PING") Incoming.Ping(message.sourceId) else null
+            CONNECTION_NS -> if (type == "CLOSE" && message.sourceId == RECEIVER_ID) Incoming.Closed else null
+            RECEIVER_NS -> when (type) {
+                "RECEIVER_STATUS" -> Incoming.Receiver(receiverStatus(json, appId))
+                "LAUNCH_ERROR" -> Incoming.LaunchError
+                else -> null
+            }
+            MEDIA_NS -> when (type) {
+                "MEDIA_STATUS" -> mediaStatus(json)?.let { Incoming.Media(it) }
+                in MEDIA_ERRORS -> Incoming.MediaError
+                else -> null
+            }
+            else -> null
+        }
+    }
+
     /** Nachricht an den eigenen Web-Receiver (Namespace [CONTROL_NS]). */
     fun control(type: String, fields: Map<String, Any?> = emptyMap()) = buildJsonObject {
         put("type", type)

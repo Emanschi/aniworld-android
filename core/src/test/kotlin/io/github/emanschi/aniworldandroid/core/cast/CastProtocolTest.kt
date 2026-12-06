@@ -113,3 +113,24 @@ class CastProtocolTest {
         assertEquals("""{"type":"LAUNCH","appId":"CC1AD845","requestId":1}""", CastProtocol.launch("CC1AD845", 1))
     }
 }
+
+class CastIncomingTest {
+    private fun msg(ns: String, payload: String, from: String = CastProtocol.RECEIVER_ID) =
+        CastMessage(from, CastProtocol.SENDER_ID, ns, payload)
+
+    @Test
+    fun classifiesIncomingMessages() {
+        val app = "CC1AD845"
+        assertEquals(
+            CastProtocol.Incoming.Ping("receiver-0"),
+            CastProtocol.incoming(msg(CastProtocol.HEARTBEAT_NS, """{"type":"PING"}"""), app),
+        )
+        assertEquals(CastProtocol.Incoming.Closed, CastProtocol.incoming(msg(CastProtocol.CONNECTION_NS, """{"type":"CLOSE"}"""), app))
+        // CLOSE einer App-Verbindung beendet nicht die ganze Verbindung.
+        assertNull(CastProtocol.incoming(msg(CastProtocol.CONNECTION_NS, """{"type":"CLOSE"}""", from = "web-5"), app))
+        assertEquals(CastProtocol.Incoming.LaunchError, CastProtocol.incoming(msg(CastProtocol.RECEIVER_NS, """{"type":"LAUNCH_ERROR"}"""), app))
+        assertEquals(CastProtocol.Incoming.MediaError, CastProtocol.incoming(msg(CastProtocol.MEDIA_NS, """{"type":"LOAD_FAILED"}"""), app))
+        assertTrue(CastProtocol.incoming(msg(CastProtocol.MEDIA_NS, """{"type":"MEDIA_STATUS","status":[{"playerState":"PAUSED"}]}"""), app) is CastProtocol.Incoming.Media)
+        assertNull(CastProtocol.incoming(msg(CastProtocol.MEDIA_NS, "kein json"), app))
+    }
+}
