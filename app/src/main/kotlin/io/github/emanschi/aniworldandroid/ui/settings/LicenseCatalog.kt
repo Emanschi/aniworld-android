@@ -50,6 +50,10 @@ object LicenseCatalog {
             "https://fonts.google.com/icons", "Apache-2.0",
         ),
         LicenseItem("Coil", "Cover laden und zwischenspeichern", "Copyright © Coil Contributors", APACHE, "https://coil-kt.github.io/coil/", "Apache-2.0"),
+        LicenseItem(
+            "AndroidX Media3 (ExoPlayer)", "Video-Wiedergabe (HLS), Player-Oberfläche",
+            AOSP, APACHE, "https://developer.android.com/media/media3", "Apache-2.0",
+        ),
     )
 
     fun text(context: Context, item: LicenseItem): String? =
