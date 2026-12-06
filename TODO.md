@@ -54,7 +54,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   (untere Leiste wie iOS).
 - [x] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
   alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
-- [ ] **2.3** Startseite.
+- [x] **2.3** Startseite.
 - [ ] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
 - [ ] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
 - [ ] **2.6** Player-Grundgerüst (Media3/ExoPlayer, HLS, Scrubber, Geschwindigkeit, Vollbild).
