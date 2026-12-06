@@ -42,6 +42,7 @@ import io.github.emanschi.aniworldandroid.core.Aniworld
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
 import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
+import io.github.emanschi.aniworldandroid.ui.downloads.DownloadsScreen
 import io.github.emanschi.aniworldandroid.ui.library.FavoritesScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LoginScreen
 import io.github.emanschi.aniworldandroid.ui.update.PatchNotesDialog
@@ -80,6 +81,7 @@ object Routes {
     const val CUSTOM_SKIPS = "custom-skips"
     const val LOGIN = "login"
     const val PATCHNOTES = "patchnotes"
+    const val DOWNLOADS = "downloads"
     const val CALENDAR = "calendar"
     const val ALL_SERIES = "all-series"
     const val GENRE = "genre/{slug}?name={name}"
@@ -157,13 +159,15 @@ fun AppRoot(container: AppContainer) {
                         )
                     }
                     composable(Tab.History.route) { HistoryScreen(onOpenSeries = openSeries, onResume = container.playback::resume) }
-                    composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries) }
+                    composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries, onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) }) }
+                    composable(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
                     composable(Tab.Settings.route) {
                         SettingsScreen(
                             onOpenLicenses = { nav.navigate(Routes.LICENSES) },
                             onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
                             onOpenLogin = { nav.navigate(Routes.LOGIN) },
                             onOpenPatchNotes = { nav.navigate(Routes.PATCHNOTES) },
+                            onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
                         )
                     }
                     composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }

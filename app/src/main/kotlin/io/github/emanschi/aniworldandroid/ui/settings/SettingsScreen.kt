@@ -63,7 +63,13 @@ internal fun <T> List<T>.moved(index: Int, by: Int): List<T> {
 }
 
 @Composable
-fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, onOpenLogin: () -> Unit, onOpenPatchNotes: () -> Unit) {
+fun SettingsScreen(
+    onOpenLicenses: () -> Unit,
+    onOpenCustomSkips: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onOpenPatchNotes: () -> Unit,
+    onOpenDownloads: () -> Unit,
+) {
     val vm = appViewModel { SettingsViewModel(it.settings, it.library) }
     val s by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -144,6 +150,7 @@ fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, on
             RowDivider()
             SwitchRow("Streams prüfen", s.verifyStreams, { v -> vm.update { it.copy(verifyStreams = v) } })
         }
+        io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection(onOpenDownloads)
         SettingsSection("Daten") {
             SettingsRow("Verlauf löschen", color = AniworldColors.AccentPink, onClick = { confirmClearHistory = true })
             RowDivider()
