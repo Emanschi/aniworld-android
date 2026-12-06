@@ -56,7 +56,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
 - [x] **2.3** Startseite.
 - [x] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
-- [ ] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
+- [x] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
 - [ ] **2.6** Player-Grundgerüst (Media3/ExoPlayer, HLS, Scrubber, Geschwindigkeit, Vollbild).
 - [ ] **2.7** Player-Extras: Intro/Outro festlegen und überspringen, Autoplay, Doppeltipp-Spulen,
   Wischgesten, Bild-in-Bild, Hintergrundwiedergabe mit Medien-Benachrichtigung.

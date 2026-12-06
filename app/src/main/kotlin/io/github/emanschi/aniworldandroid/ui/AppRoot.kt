@@ -1,6 +1,7 @@
 package io.github.emanschi.aniworldandroid.ui
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -47,6 +48,7 @@ import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
 import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.SearchScreen
+import io.github.emanschi.aniworldandroid.ui.series.SeriesScreen
 import io.github.emanschi.aniworldandroid.ui.settings.CustomSkipListScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicenseDetailScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicensesScreen
@@ -162,7 +164,16 @@ fun AppRoot(container: AppContainer) {
                         arguments = listOf("slug", "title", "url", "cover").map {
                             navArgument(it) { type = NavType.StringType; defaultValue = "" }
                         },
-                    ) { entry -> Placeholder(Routes.seriesFrom(entry).title) }
+                    ) { entry ->
+                        SeriesScreen(
+                            series = remember(entry) { Routes.seriesFrom(entry) },
+                            onBack = { nav.popBackStack() },
+                            onOpenGenre = { nav.navigate(Routes.genre(it.slug, it.name)) },
+                            // Der Player kommt mit 2.6.
+                            onPlay = { _, _, _, _ -> Toast.makeText(context, "Der Player folgt in Kürze.", Toast.LENGTH_SHORT).show() },
+                            onResume = { Toast.makeText(context, "Der Player folgt in Kürze.", Toast.LENGTH_SHORT).show() },
+                        )
+                    }
                 }
             }
         }
