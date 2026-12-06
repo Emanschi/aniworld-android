@@ -62,6 +62,14 @@ object LicenseCatalog {
             "Guava", "Hilfsbibliothek von Media3 und WorkManager (als Abhängigkeit eingebunden)",
             "Copyright © The Guava Authors", APACHE, "https://github.com/google/guava", "Apache-2.0",
         ),
+        LicenseItem(
+            "AndroidX Glance", "Widgets auf dem Startbildschirm (mit DataStore als Abhängigkeit)",
+            AOSP, APACHE, "https://developer.android.com/jetpack/androidx/releases/glance", "Apache-2.0",
+        ),
+        LicenseItem(
+            "Protocol Buffers", "Von Glance intern genutzt (glance-appwidget-external-protobuf)",
+            "Copyright © 2008 Google Inc.", "BSD 3-Clause License", "https://github.com/protocolbuffers/protobuf", "Protobuf",
+        ),
     )
 
     fun text(context: Context, item: LicenseItem): String? =

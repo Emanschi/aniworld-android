@@ -13,6 +13,7 @@ import io.github.emanschi.aniworldandroid.data.StatsRepository
 import io.github.emanschi.aniworldandroid.download.DownloadRepository
 import io.github.emanschi.aniworldandroid.notify.EpisodeWatcher
 import io.github.emanschi.aniworldandroid.notify.StreakReminderScheduler
+import io.github.emanschi.aniworldandroid.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
 import io.github.emanschi.aniworldandroid.update.UpdateManager
@@ -46,6 +47,9 @@ class AppContainer(context: Context) {
 
     /** Von einem Tap auf eine „Neue Folge“-Mitteilung gesetzt; die Oberfläche öffnet die Serie. */
     val pendingOpenSeries = MutableStateFlow<SeriesSummary?>(null)
+    /** Von einem Tap auf das Statistik-Widget gesetzt. */
+    val pendingOpenStats = MutableStateFlow(false)
+    val widgets = WidgetUpdater(appContext, this).also { it.start() }
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
     fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)
