@@ -220,7 +220,9 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent, Color.Black.copy(alpha = 0.75f))))
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    // Bei offenem Intro-Editor rücken die Bedienelemente neben das Feld statt darunter.
+                    .padding(end = if (editorOpen) INTRO_EDITOR_WIDTH else 0.dp),
             ) {
                 TopBar(
                     state, onClose, onOptions = { sheet = Sheet.Options; touch() },

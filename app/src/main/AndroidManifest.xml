@@ -34,9 +34,7 @@
             android:launchMode="singleTop"
             android:resizeableActivity="true"
             android:screenOrientation="sensorLandscape"
-            android:supportsPictureInPicture="true"
-            android:taskAffinity="io.github.emanschi.aniworldandroid.player"
-            android:autoRemoveFromRecents="true" />
+            android:supportsPictureInPicture="true" />
         <receiver
             android:name=".update.UpdateInstallReceiver"
             android:exported="false" />

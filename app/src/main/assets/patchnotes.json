@@ -35,7 +35,10 @@
       "Widgets für den Startbildschirm: Weiterschauen, Wochenstatistik und Streak.",
       "Sync zwischen Geräten über einen selbst gewählten Ordner (z. B. Google Drive), kompatibel mit der iOS-App, mit Rückfrage bei Konflikten und Sicherung.",
       "Eigenes App-Icon wie in der iOS-App, mit einfarbiger Variante für Design-Icons.",
-      "Folgen lassen sich per Chromecast auf den Fernseher streamen – mit Googles Standard-Player oder deinem eigenen Empfänger (App-ID in den Einstellungen)."
+      "Folgen lassen sich per Chromecast auf den Fernseher streamen – mit Googles Standard-Player oder deinem eigenen Empfänger (App-ID in den Einstellungen).",
+      "Der Player öffnet sich jetzt in der App statt in einem eigenen Fenster.",
+      "Beim Festlegen des Intros verdeckt der Editor nicht mehr die Wiedergabe-Steuerung.",
+      "Ordner-Sync: klarere Hinweise, wenn ein Speicherdienst (z. B. Google Drive) keine Ordner anlegen lässt; der Abgleich klappt dann auch direkt im gewählten Ordner."
     ]
   }
 ]
