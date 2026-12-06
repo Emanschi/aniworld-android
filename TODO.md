@@ -41,7 +41,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **1.7** Genre- und Kalender-Parser: Genre-Liste, Genre-Seiten mit letzter Seitennummer, A–Z-Liste,
   Kalender als JSON (`/api/calendar`) und altes HTML. Das Laden und Zusammenführen aller Seiten
   (mit Zwischenspeicher) kommt mit dem Service in 1.10.
-- [ ] **1.8** Extraktor VOE.
+- [x] **1.8** Extraktor VOE (JS-Sprung zum Spiegel-Server, Entschleierung des JSON-Blocks).
 - [ ] **1.9** Extraktor Vidmoly und weitere Hoster aus `Extractors/`.
 - [ ] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung) und `AniworldClient` als echte
   Umsetzung von `AniworldService` (inkl. Genre-Paging mit Zwischenspeicher).
