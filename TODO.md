@@ -36,7 +36,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   Design; bei Reitern nur der aktive).
 - [x] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen, FSK, Genres
   (`GenreParser.genreRef` vorgezogen) und Umschreiben alter Adressen (`normalizeLegacyUrl`).
-- [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
+- [x] **1.6** Episoden-Parser (Sprachen, Hoster-Links auf `/r?t=…` bzw. alt `/redirect/<id>`). Das Folgen
+  der Weiterleitung selbst gehört zur Stream-Auflösung (1.10).
 - [ ] **1.7** Genre- und Kalender-Parser (inkl. Paging).
 - [ ] **1.8** Extraktor VOE.
 - [ ] **1.9** Extraktor Vidmoly und weitere Hoster aus `Extractors/`.
