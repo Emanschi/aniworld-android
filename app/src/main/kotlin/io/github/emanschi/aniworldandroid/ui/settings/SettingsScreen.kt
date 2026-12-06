@@ -63,7 +63,7 @@ internal fun <T> List<T>.moved(index: Int, by: Int): List<T> {
 }
 
 @Composable
-fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, onOpenLogin: () -> Unit, versionName: String) {
+fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, onOpenLogin: () -> Unit, onOpenPatchNotes: () -> Unit) {
     val vm = appViewModel { SettingsViewModel(it.settings, it.library) }
     val s by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -149,14 +149,15 @@ fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, on
             RowDivider()
             SettingsRow("Alles zurücksetzen", color = AniworldColors.AccentPink, onClick = { confirmReset = true })
         }
+        io.github.emanschi.aniworldandroid.ui.update.UpdatesSection(
+            io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.updates, onOpenPatchNotes,
+        )
         SettingsSection(
             "Info",
             "Diese App ist eine Android-Portierung von aniworld-cli (dxmoc) und aniworld-ios und steht wie das Original unter " +
                 "der GPL-3.0. Sie hostet keine Inhalte, sondern verlinkt ausschließlich auf Streams von aniworld.to. Für die " +
                 "Inhalte sind allein die jeweiligen Anbieter verantwortlich.",
         ) {
-            SettingsRow("Version", value = versionName)
-            RowDivider()
             SettingsRow("Fehler melden", icon = Icons.Outlined.BugReport, onClick = { open("${LicenseCatalog.SOURCE_URL}/issues") })
             RowDivider()
             SettingsRow("Lizenzen & rechtliche Hinweise", icon = Icons.Outlined.Description, chevron = true, onClick = onOpenLicenses)

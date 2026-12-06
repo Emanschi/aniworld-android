@@ -44,6 +44,11 @@ import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
 import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
 import io.github.emanschi.aniworldandroid.ui.library.FavoritesScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LoginScreen
+import io.github.emanschi.aniworldandroid.ui.update.PatchNotesDialog
+import io.github.emanschi.aniworldandroid.ui.update.PatchNotesScreen
+import io.github.emanschi.aniworldandroid.ui.update.UpdateDialog
+import io.github.emanschi.aniworldandroid.update.UpdateManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.emanschi.aniworldandroid.ui.library.HistoryScreen
 import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
@@ -74,6 +79,7 @@ object Routes {
     const val LICENSE = "licenses/{index}"
     const val CUSTOM_SKIPS = "custom-skips"
     const val LOGIN = "login"
+    const val PATCHNOTES = "patchnotes"
     const val CALENDAR = "calendar"
     const val ALL_SERIES = "all-series"
     const val GENRE = "genre/{slug}?name={name}"
@@ -107,9 +113,14 @@ fun AppRoot(container: AppContainer) {
     CompositionLocalProvider(LocalAppContainer provides container) {
         val nav = rememberNavController()
         val context = LocalContext.current
-        val versionName = remember {
-            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "–"
-        }
+        // Einmal nach einem Update: was ist neu. Danach ggf. der Hinweis auf eine neuere Version.
+        var patchNotes by remember { mutableStateOf(container.updates.consumePatchNotes(container.hadLibraryBefore)) }
+        val updateCheck by container.updates.check.collectAsStateWithLifecycle()
+        val postponed by container.updates.postponed.collectAsStateWithLifecycle()
+        patchNotes?.let { PatchNotesDialog(it) { patchNotes = null } }
+        (updateCheck as? UpdateManager.CheckState.Available)?.update
+            ?.takeIf { patchNotes == null && it.version != postponed }
+            ?.let { UpdateDialog(container.updates, it) }
         val backStack by nav.currentBackStackEntryAsState()
         var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
         // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.
@@ -152,13 +163,14 @@ fun AppRoot(container: AppContainer) {
                             onOpenLicenses = { nav.navigate(Routes.LICENSES) },
                             onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
                             onOpenLogin = { nav.navigate(Routes.LOGIN) },
-                            versionName = versionName,
+                            onOpenPatchNotes = { nav.navigate(Routes.PATCHNOTES) },
                         )
                     }
                     composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }
                     composable(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
                         LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
                     }
+                    composable(Routes.PATCHNOTES) { PatchNotesScreen(container.updates, onBack = { nav.popBackStack() }) }
                     composable(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
                     composable(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
                     composable(
