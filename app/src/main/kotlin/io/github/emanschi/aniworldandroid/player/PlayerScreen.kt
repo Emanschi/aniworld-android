@@ -1,11 +1,23 @@
 package io.github.emanschi.aniworldandroid.player
 
+import android.app.Activity
+import android.media.AudioManager
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -79,19 +91,37 @@ import java.util.Locale
 
 private enum class Sheet { Options, Episodes }
 
+/** Kurze Rückmeldung zu Doppeltippen oder Wischen. */
+private sealed interface GestureFeedback {
+    data class Seek(val seconds: Int) : GestureFeedback
+    data class Brightness(val level: Float) : GestureFeedback
+    data class Volume(val level: Float) : GestureFeedback
+}
+
 /** Player-Oberfläche (Gegenstück zu `PlayerScreen` mit den Bedienelementen aus `Controls/`). */
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(vm: PlayerViewModel, onClose: () -> Unit) {
+fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var editorOpen by remember { mutableStateOf(false) }
     var interaction by remember { mutableStateOf(0) }
-    BackHandler(onBack = onClose)
+    var feedback by remember { mutableStateOf<GestureFeedback?>(null) }
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    BackHandler { if (editorOpen) editorOpen = false else onClose() }
 
+    LaunchedEffect(feedback) {
+        if (feedback != null) {
+            delay(800)
+            feedback = null
+        }
+    }
     // Bedienelemente blenden sich beim Abspielen nach ein paar Sekunden aus.
-    LaunchedEffect(controlsVisible, state.isPlaying, state.isScrubbing, sheet, interaction) {
-        if (controlsVisible && state.isPlaying && !state.isScrubbing && sheet == null) {
+    LaunchedEffect(controlsVisible, state.isPlaying, state.isScrubbing, sheet, interaction, editorOpen) {
+        if (controlsVisible && state.isPlaying && !state.isScrubbing && sheet == null && !editorOpen) {
             delay(3500)
             controlsVisible = false
         }
@@ -113,12 +143,55 @@ fun PlayerScreen(vm: PlayerViewModel, onClose: () -> Unit) {
             },
             modifier = Modifier.fillMaxSize(),
         )
-        // Tippen blendet die Bedienelemente ein/aus.
+        if (inPip) return@Box
+        // Tippen blendet die Bedienelemente ein/aus, Doppeltippen spult ±10 s, Wischen links/rechts
+        // ändert Helligkeit bzw. Lautstärke.
         Box(
             Modifier
                 .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { controlsVisible = !controlsVisible },
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { controlsVisible = !controlsVisible },
+                        onDoubleTap = { offset ->
+                            val forward = offset.x > size.width / 2
+                            val previous = (feedback as? GestureFeedback.Seek)?.seconds ?: 0
+                            val total = if (previous != 0 && (previous > 0) == forward) previous + (if (forward) 10 else -10) else if (forward) 10 else -10
+                            vm.seekBy(if (forward) 10.0 else -10.0)
+                            feedback = GestureFeedback.Seek(total)
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    var left = true
+                    var start = 0f
+                    var moved = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            left = offset.x < size.width / 2
+                            moved = 0f
+                            start = if (left) {
+                                activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                            } else {
+                                audio.getStreamVolume(AudioManager.STREAM_MUSIC) / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1).toFloat()
+                            }
+                        },
+                        onVerticalDrag = { change, dy ->
+                            change.consume()
+                            moved -= dy / (size.height * 0.8f)
+                            val level = (start + moved).coerceIn(0f, 1f)
+                            if (left) {
+                                activity?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) } }
+                                feedback = GestureFeedback.Brightness(level)
+                            } else {
+                                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0)
+                                feedback = GestureFeedback.Volume(level)
+                            }
+                        },
+                    )
+                },
         )
+        feedback?.let { GestureIndicator(it, Modifier.align(Alignment.Center)) }
 
         if (state.isBuffering && state.loading == null && state.error == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White)
@@ -141,10 +214,40 @@ fun PlayerScreen(vm: PlayerViewModel, onClose: () -> Unit) {
                     BottomBar(
                         state, vm, ::touch,
                         onEpisodes = { sheet = Sheet.Episodes; touch() },
+                        onEditIntro = { editorOpen = true; vm.dismissIntroPrompt() },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
+        }
+
+        // Überspringen, Intro-Hinweis und Countdown liegen über den Bedienelementen.
+        val overlayBottom = if (controlsVisible) 110.dp else 24.dp
+        when {
+            state.countdown != null -> CountdownCard(
+                state, onCancel = vm::cancelCountdown, onPlay = vm::playNextNow,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = overlayBottom),
+            )
+            state.skipPill != null && !editorOpen -> SkipPillButton(
+                state.skipPill!!, onClick = vm::skipActiveOrIntro,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = overlayBottom),
+            )
+        }
+        if (state.introPromptVisible && !editorOpen && state.countdown == null) {
+            IntroPromptCard(
+                onSet = { vm.dismissIntroPrompt(); editorOpen = true },
+                onDismiss = vm::dismissIntroPrompt,
+                onMute = vm::muteIntroPromptForSeries,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 24.dp),
+            )
+        }
+        AnimatedVisibility(
+            editorOpen,
+            enter = slideInHorizontally { it },
+            exit = slideOutHorizontally { it },
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            IntroEditorPanel(vm, state, onClose = { editorOpen = false })
         }
     }
 
@@ -197,7 +300,7 @@ private fun CenterControls(state: PlayerUiState, vm: PlayerViewModel, touch: () 
 }
 
 @Composable
-private fun BottomBar(state: PlayerUiState, vm: PlayerViewModel, touch: () -> Unit, onEpisodes: () -> Unit, modifier: Modifier) {
+private fun BottomBar(state: PlayerUiState, vm: PlayerViewModel, touch: () -> Unit, onEpisodes: () -> Unit, onEditIntro: () -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(Format.time(state.position), color = Color.White, fontSize = 12.sp, modifier = Modifier.width(56.dp))
@@ -225,6 +328,7 @@ private fun BottomBar(state: PlayerUiState, vm: PlayerViewModel, touch: () -> Un
             }
             state.currentLanguage?.let { Pill(it.shortName) { } }
             state.currentHoster?.let { Pill(it) { } }
+            Pill(if (state.customSkip != null || state.hasKnownIntro) "Intro bearbeiten" else "Intro festlegen", onEditIntro)
             Spacer(Modifier.weight(1f))
             if (state.seasonEpisodes.size > 1) RoundIcon(Icons.AutoMirrored.Outlined.List, "Folgen", onEpisodes, size = 40, iconSize = 20)
             RoundIcon(
@@ -233,6 +337,25 @@ private fun BottomBar(state: PlayerUiState, vm: PlayerViewModel, touch: () -> Un
                 { vm.toggleZoom(); touch() }, size = 40, iconSize = 20,
             )
         }
+    }
+}
+
+@Composable
+private fun GestureIndicator(feedback: GestureFeedback, modifier: Modifier) {
+    val (icon, text) = when (feedback) {
+        is GestureFeedback.Seek ->
+            (if (feedback.seconds > 0) Icons.Filled.FastForward else Icons.Filled.FastRewind) to
+                (if (feedback.seconds > 0) "+${feedback.seconds} s" else "−${-feedback.seconds} s")
+        is GestureFeedback.Brightness -> Icons.Filled.LightMode to "${Math.round(feedback.level * 100)} %"
+        is GestureFeedback.Volume -> Icons.AutoMirrored.Filled.VolumeUp to "${Math.round(feedback.level * 100)} %"
+    }
+    Row(
+        modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
     }
 }
 

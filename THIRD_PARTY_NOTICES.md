@@ -20,7 +20,7 @@ Es wird OHNE JEDE GEWÄHRLEISTUNG bereitgestellt. Vollständiger Text: [LICENSE]
 | [Jetpack Compose](https://developer.android.com/compose) (BOM 2026.12.00, Material 3) | Oberfläche | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [Material Icons](https://fonts.google.com/icons) (`material-icons-extended` 1.7.x) | Symbole der Oberfläche | © Google LLC | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [Coil](https://github.com/coil-kt/coil) 3.6.x | Cover laden und zwischenspeichern | © Coil Contributors | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
-| [AndroidX Media3](https://github.com/androidx/media) 1.11.x | Video-Wiedergabe (`media3-exoplayer`, `-exoplayer-hls`, `-ui`) | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [AndroidX Media3](https://github.com/androidx/media) 1.11.x | Video-Wiedergabe und Medien-Benachrichtigung (`media3-exoplayer`, `-exoplayer-hls`, `-ui`, `-session`) | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [OkHttp](https://github.com/square/okhttp) 5.5.x | HTTP-Client des Kerns | © Square, Inc. | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [Okio](https://github.com/square/okio) 3.x | Ein-/Ausgabe für OkHttp | © Square, Inc. | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [Public Suffix List](https://publicsuffix.org) (in OkHttp enthalten) | Domain-Prüfung für Cookies | © Mozilla Foundation und Mitwirkende | MPL-2.0 | `app/src/main/assets/licenses/MPL-2.0.txt` |
