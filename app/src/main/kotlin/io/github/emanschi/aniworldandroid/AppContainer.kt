@@ -4,20 +4,20 @@ import android.content.Context
 import io.github.emanschi.aniworldandroid.core.AniworldClient
 import io.github.emanschi.aniworldandroid.core.AniworldService
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
+import io.github.emanschi.aniworldandroid.data.LibraryRepository
+import io.github.emanschi.aniworldandroid.data.SettingsRepository
 
 /**
  * Gemeinsame Objekte der App (Gegenstück zu `AppEnvironment` unter iOS). Screens bekommen sie über
- * ihre ViewModels; weitere Teile (Bibliothek, Einstellungen, Wiedergabe) kommen mit den nächsten Schritten.
+ * ihre ViewModels bzw. [io.github.emanschi.aniworldandroid.ui.LocalAppContainer].
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val service: AniworldService = AniworldClient(genreCacheDirectory = appContext.cacheDir.resolve("genres"))
+    val library = LibraryRepository(appContext.filesDir.resolve("library.json"))
+    val settings = SettingsRepository(appContext.getSharedPreferences("settings", Context.MODE_PRIVATE))
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
-    fun onCoverRefreshed(series: SeriesSummary) {
-        coverListeners.forEach { it(series) }
-    }
-
-    private val coverListeners = mutableListOf<(SeriesSummary) -> Unit>()
+    fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)
 }

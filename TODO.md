@@ -52,7 +52,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 - [x] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
   (untere Leiste wie iOS).
-- [ ] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
+- [x] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
   alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
 - [ ] **2.3** Startseite.
 - [ ] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
