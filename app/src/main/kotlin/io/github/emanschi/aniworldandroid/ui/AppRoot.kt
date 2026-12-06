@@ -43,6 +43,7 @@ import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
 import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
 import io.github.emanschi.aniworldandroid.ui.library.FavoritesScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LoginScreen
 import io.github.emanschi.aniworldandroid.ui.library.HistoryScreen
 import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
@@ -72,6 +73,7 @@ object Routes {
     const val LICENSES = "licenses"
     const val LICENSE = "licenses/{index}"
     const val CUSTOM_SKIPS = "custom-skips"
+    const val LOGIN = "login"
     const val CALENDAR = "calendar"
     const val ALL_SERIES = "all-series"
     const val GENRE = "genre/{slug}?name={name}"
@@ -149,6 +151,7 @@ fun AppRoot(container: AppContainer) {
                         SettingsScreen(
                             onOpenLicenses = { nav.navigate(Routes.LICENSES) },
                             onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
+                            onOpenLogin = { nav.navigate(Routes.LOGIN) },
                             versionName = versionName,
                         )
                     }
@@ -156,6 +159,7 @@ fun AppRoot(container: AppContainer) {
                     composable(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
                         LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
                     }
+                    composable(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
                     composable(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
                     composable(
                         Routes.SERIES,

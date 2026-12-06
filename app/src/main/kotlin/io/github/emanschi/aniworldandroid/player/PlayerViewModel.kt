@@ -56,6 +56,8 @@ data class PlayerUiState(
     /** Ladehinweis („Lade Hoster…“), null sobald das Video bereit ist. */
     val loading: String? = "Lade Hoster…",
     val error: String? = null,
+    /** aniworld.to verlangt eine Sicherheitsprüfung (ein Konto-Login hilft). */
+    val verificationRequired: Boolean = false,
     val position: Double = 0.0,
     val duration: Double = 0.0,
     val buffered: Double = 0.0,
@@ -208,7 +210,7 @@ class PlayerViewModel(
         autoSkippedIds.clear()
         activeSegment = null
         recomputeSkipTimes()
-        _state.update { it.copy(loading = "Lade Hoster…", error = null, isBuffering = false, introPromptVisible = false) }
+        _state.update { it.copy(loading = "Lade Hoster…", error = null, verificationRequired = false, isBuffering = false, introPromptVisible = false) }
         loadJob = viewModelScope.launch { runLoad(gen, startAt, language, excluding) }
     }
 
@@ -243,7 +245,9 @@ class PlayerViewModel(
         } catch (e: Exception) {
             if (gen != generation || e is AniworldException.Cancelled) return
             val info = ErrorInfo.of(e)
-            _state.update { it.copy(loading = null, error = "${info.title}: ${info.message}") }
+            _state.update {
+                it.copy(loading = null, error = "${info.title}: ${info.message}", verificationRequired = e is AniworldException.CloudflareChallenge)
+            }
         }
     }
 
