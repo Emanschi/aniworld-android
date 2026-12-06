@@ -26,8 +26,9 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 - [x] **1.1** Modelle und `AniworldService`-Interface (aus `Models.swift`, `AniworldService.swift`).
   Adressen als `String`, Datum als `java.time.LocalDate`, `series(inGenre:)` heißt `seriesInGenre`.
-- [ ] **1.2** HTTP-Client (OkHttp oder `java.net.http`, Cookies inkl. optionalem `remember_token`,
-  User-Agent, Timeouts) aus `AniworldClient.swift`.
+- [x] **1.2** HTTP-Client aus `HTTPClient.swift`: OkHttp-Transport (Cookies über austauschbaren
+  `CookieJar`, User-Agent, Timeouts, Status-Prüfung), Drosselung pro Host, Wiederholung bei 429/5xx und
+  Netzfehlern, Cloudflare-/Gate-Erkennung. Das dauerhafte `remember_token` kommt mit 2.9.
 - [ ] **1.3** Suche-Parser. Dabei kotlinx.serialization einführen (JSON der Suche; später auch zum
   Speichern der Modelle, Schlüssel kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen).
 - [ ] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`).

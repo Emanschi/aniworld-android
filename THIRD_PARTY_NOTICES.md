@@ -18,11 +18,17 @@ Es wird OHNE JEDE GEWÄHRLEISTUNG bereitgestellt. Vollständiger Text: [LICENSE]
 | [Kotlin-Standardbibliothek](https://github.com/JetBrains/kotlin) 2.5.x | Laufzeitbibliothek der Sprache Kotlin | © JetBrains s.r.o. und Kotlin-Mitwirkende | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [AndroidX Core, Activity](https://developer.android.com/jetpack/androidx) | Android-Grundbausteine (`core-ktx`, `activity-compose`) | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 | [Jetpack Compose](https://developer.android.com/compose) (BOM 2026.12.00, Material 3) | Oberfläche | © The Android Open Source Project | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [OkHttp](https://github.com/square/okhttp) 5.5.x | HTTP-Client des Kerns | © Square, Inc. | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [Okio](https://github.com/square/okio) 3.x | Ein-/Ausgabe für OkHttp | © Square, Inc. | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [Public Suffix List](https://publicsuffix.org) (in OkHttp enthalten) | Domain-Prüfung für Cookies | © Mozilla Foundation und Mitwirkende | MPL-2.0 | `app/src/main/assets/licenses/MPL-2.0.txt` |
+| [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) 1.11.x | Nebenläufigkeit (Warten, Abbrechen) | © JetBrains s.r.o. und Mitwirkende | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
+| [JetBrains Java Annotations](https://github.com/JetBrains/java-annotations) | Annotationen (über OkHttp) | © JetBrains s.r.o. | Apache-2.0 | `app/src/main/assets/licenses/Apache-2.0.txt` |
 
 Nur zum Bauen bzw. Testen, nicht Teil der App: [Gradle](https://gradle.org) inkl. Wrapper (Apache-2.0),
-Android Gradle Plugin (Apache-2.0), [JUnit](https://junit.org) 6 (EPL-2.0).
+Android Gradle Plugin (Apache-2.0), [JUnit](https://junit.org) 6 (EPL-2.0), kotlinx-coroutines-test und
+OkHttp MockWebServer (Apache-2.0).
 
-Weitere Einträge (Jsoup, Media3, …) kommen mit der jeweiligen Abhängigkeit dazu.
+Weitere Einträge (Jsoup, kotlinx.serialization, Media3, …) kommen mit der jeweiligen Abhängigkeit dazu.
 
 In der App werden diese Hinweise unter **Einstellungen → Info → Lizenzen & rechtliche Hinweise**
 einsehbar sein.
