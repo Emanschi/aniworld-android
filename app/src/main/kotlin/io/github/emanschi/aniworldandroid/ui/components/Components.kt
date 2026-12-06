@@ -156,7 +156,14 @@ fun ErrorStateView(error: Throwable, modifier: Modifier = Modifier, retry: (() -
 
 /** Großer Knopf mit Akzent-Verlauf (Gegenstück zu `AccentButtonStyle`). */
 @Composable
-fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+fun AccentButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    fillWidth: Boolean = false,
+) {
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -167,9 +174,12 @@ fun AccentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Row(
             Modifier
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                .clip(CircleShape)
                 .background(if (enabled) AniworldColors.AccentGradient else Brush.linearGradient(listOf(AniworldColors.SurfaceHigh, AniworldColors.SurfaceHigh)))
                 .padding(horizontal = 22.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             if (icon != null) {
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
