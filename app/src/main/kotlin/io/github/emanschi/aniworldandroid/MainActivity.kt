@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import io.github.emanschi.aniworldandroid.notify.Notifier
 import io.github.emanschi.aniworldandroid.notify.RefreshWorker
+import io.github.emanschi.aniworldandroid.widget.WidgetUpdater
 import kotlinx.coroutines.launch
 import io.github.emanschi.aniworldandroid.ui.AppRoot
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldTheme
@@ -46,7 +47,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        Notifier.seriesFrom(intent)?.let { (application as AniworldApplication).container.pendingOpenSeries.value = it }
+        val container = (application as AniworldApplication).container
+        Notifier.seriesFrom(intent)?.let { container.pendingOpenSeries.value = it }
+        if (intent?.getStringExtra(WidgetUpdater.EXTRA_OPEN) == WidgetUpdater.OPEN_STATS) container.pendingOpenStats.value = true
     }
 
     override fun onStop() {
@@ -55,5 +58,6 @@ class MainActivity : ComponentActivity() {
         val container = (application as AniworldApplication).container
         container.library.flush()
         container.streakReminders.reschedule()
+        container.widgets.requestUpdate()
     }
 }

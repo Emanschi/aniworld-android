@@ -5,6 +5,7 @@ import io.github.emanschi.aniworldandroid.core.SeriesDetail
 import io.github.emanschi.aniworldandroid.core.stats.SeriesMeta
 import io.github.emanschi.aniworldandroid.core.stats.StatsJson
 import io.github.emanschi.aniworldandroid.core.stats.StatsMerge
+import io.github.emanschi.aniworldandroid.core.stats.StatsInterval
 import io.github.emanschi.aniworldandroid.core.stats.StatsPeriod
 import io.github.emanschi.aniworldandroid.core.stats.StatsState
 import io.github.emanschi.aniworldandroid.core.stats.WatchSession
@@ -85,6 +86,12 @@ class StatsRepository(private val file: File, private val prefs: SharedPreferenc
             previousInterval = period.previousInterval(zone),
             dataUsage = s.dataUsage,
         ).compute()
+    }
+
+    /** Statistik eines freien Zeitraums (z. B. die laufende Woche für das Widget). */
+    fun stats(interval: StatsInterval, zone: ZoneId = ZoneId.systemDefault()): WatchStats {
+        val s = synchronized(lock) { state }
+        return WatchStatsCalculator(sessions = s.sessions, interval = interval, zone = zone, seriesMeta = s.seriesMeta).compute()
     }
 
     fun streak(now: Instant = Instant.now()): WatchStreak = WatchStreak.compute(sessions, now)

@@ -139,6 +139,14 @@ fun AppRoot(container: AppContainer) {
                 openSeries(it)
             }
         }
+        // Tap auf das Statistik-Widget.
+        val pendingStats by container.pendingOpenStats.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingStats) {
+            if (pendingStats) {
+                container.pendingOpenStats.value = false
+                nav.navigate(Routes.STATS)
+            }
+        }
         Scaffold(
             containerColor = AniworldColors.Background,
             bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
