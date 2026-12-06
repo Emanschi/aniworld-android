@@ -24,10 +24,12 @@
 
 Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` des iOS-Repos.
 
-- [ ] **1.1** Modelle und `AniworldService`-Interface (aus `Models.swift`, `AniworldService.swift`).
+- [x] **1.1** Modelle und `AniworldService`-Interface (aus `Models.swift`, `AniworldService.swift`).
+  Adressen als `String`, Datum als `java.time.LocalDate`, `series(inGenre:)` heißt `seriesInGenre`.
 - [ ] **1.2** HTTP-Client (OkHttp oder `java.net.http`, Cookies inkl. optionalem `remember_token`,
   User-Agent, Timeouts) aus `AniworldClient.swift`.
-- [ ] **1.3** Suche-Parser.
+- [ ] **1.3** Suche-Parser. Dabei kotlinx.serialization einführen (JSON der Suche; später auch zum
+  Speichern der Modelle, Schlüssel kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen).
 - [ ] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`).
 - [ ] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen.
 - [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
