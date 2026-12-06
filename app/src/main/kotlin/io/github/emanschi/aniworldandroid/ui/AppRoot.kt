@@ -1,0 +1,253 @@
+package io.github.emanschi.aniworldandroid.ui
+
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.emanschi.aniworldandroid.AppContainer
+import io.github.emanschi.aniworldandroid.core.Aniworld
+import io.github.emanschi.aniworldandroid.core.SeriesSummary
+import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
+import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
+import io.github.emanschi.aniworldandroid.ui.downloads.DownloadsScreen
+import io.github.emanschi.aniworldandroid.ui.stats.StatsScreen
+import io.github.emanschi.aniworldandroid.ui.library.FavoritesScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LoginScreen
+import io.github.emanschi.aniworldandroid.ui.update.PatchNotesDialog
+import io.github.emanschi.aniworldandroid.ui.update.PatchNotesScreen
+import io.github.emanschi.aniworldandroid.ui.update.UpdateDialog
+import io.github.emanschi.aniworldandroid.update.UpdateManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.emanschi.aniworldandroid.ui.library.HistoryScreen
+import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
+import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
+import io.github.emanschi.aniworldandroid.ui.search.SearchScreen
+import io.github.emanschi.aniworldandroid.ui.series.SeriesScreen
+import io.github.emanschi.aniworldandroid.ui.settings.CustomSkipListScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LicenseDetailScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LicensesScreen
+import io.github.emanschi.aniworldandroid.ui.settings.SettingsScreen
+import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
+import io.github.emanschi.aniworldandroid.ui.theme.AppBackground
+
+/** Zugriff auf die gemeinsamen Objekte aus Composables (z. B. für Cover). */
+val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("Kein AppContainer") }
+
+/** Die fünf Bereiche der unteren Leiste wie in der iOS-App. */
+enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    Home("home", "Start", Icons.Filled.Home),
+    Search("search", "Suche", Icons.Filled.Search),
+    History("history", "Weiterschauen", Icons.Filled.PlayCircle),
+    Favorites("favorites", "Favoriten", Icons.Filled.Favorite),
+    Settings("settings", "Einstellungen", Icons.Filled.Settings),
+}
+
+/** Routen und Argumente der Navigation. */
+object Routes {
+    const val LICENSES = "licenses"
+    const val LICENSE = "licenses/{index}"
+    const val CUSTOM_SKIPS = "custom-skips"
+    const val LOGIN = "login"
+    const val PATCHNOTES = "patchnotes"
+    const val DOWNLOADS = "downloads"
+    const val STATS = "stats"
+    const val CALENDAR = "calendar"
+    const val ALL_SERIES = "all-series"
+    const val GENRE = "genre/{slug}?name={name}"
+
+    fun genre(slug: String, name: String) = "genre/${Uri.encode(slug)}?name=${Uri.encode(name)}"
+    const val SERIES = "series/{slug}?title={title}&url={url}&cover={cover}"
+
+    fun series(s: SeriesSummary): String =
+        "series/${Uri.encode(s.slug)}?title=${Uri.encode(s.title)}&url=${Uri.encode(s.url)}&cover=${Uri.encode(s.coverUrl.orEmpty())}"
+
+    fun seriesFrom(entry: NavBackStackEntry): SeriesSummary {
+        val args = entry.arguments
+        val slug = args?.getString("slug").orEmpty()
+        return SeriesSummary(
+            slug = slug,
+            title = args?.getString("title").orEmpty().ifEmpty { slug },
+            url = args?.getString("url").orEmpty().ifEmpty { "${Aniworld.BASE_URL}/anime/$slug" },
+            coverUrl = args?.getString("cover")?.ifEmpty { null },
+        )
+    }
+}
+
+/** Gemeinsame Aktionen der Screens. */
+class AppNavigator(private val nav: NavHostController) {
+    fun openSeries(series: SeriesSummary) = nav.navigate(Routes.series(series))
+    fun back() = nav.popBackStack()
+}
+
+@Composable
+fun AppRoot(container: AppContainer) {
+    CompositionLocalProvider(LocalAppContainer provides container) {
+        val nav = rememberNavController()
+        val context = LocalContext.current
+        // Einmal nach einem Update: was ist neu. Danach ggf. der Hinweis auf eine neuere Version.
+        var patchNotes by remember { mutableStateOf(container.updates.consumePatchNotes(container.hadLibraryBefore)) }
+        val updateCheck by container.updates.check.collectAsStateWithLifecycle()
+        val postponed by container.updates.postponed.collectAsStateWithLifecycle()
+        patchNotes?.let { PatchNotesDialog(it) { patchNotes = null } }
+        (updateCheck as? UpdateManager.CheckState.Available)?.update
+            ?.takeIf { patchNotes == null && it.version != postponed }
+            ?.let { UpdateDialog(container.updates, it) }
+        // Abgleich: Rückfrage bei Konflikten, sonst einmal der Hinweis auf die Einrichtung.
+        val syncState by container.sync.state.collectAsStateWithLifecycle()
+        syncState.conflict?.let { io.github.emanschi.aniworldandroid.ui.sync.SyncConflictDialog(container.sync, it) }
+        if (syncState.showOnboarding && syncState.conflict == null && patchNotes == null && updateCheck !is UpdateManager.CheckState.Available) {
+            io.github.emanschi.aniworldandroid.ui.sync.SyncOnboardingDialog(container.sync)
+        }
+        val backStack by nav.currentBackStackEntryAsState()
+        var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
+        // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.
+        Tab.entries.firstOrNull { it.route == backStack?.destination?.route }?.let { currentTab = it }
+        val openSeries: (SeriesSummary) -> Unit = { nav.navigate(Routes.series(it)) }
+        // Tap auf eine „Neue Folge“-Mitteilung: Serie öffnen.
+        val pendingSeries by container.pendingOpenSeries.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingSeries) {
+            pendingSeries?.let {
+                container.pendingOpenSeries.value = null
+                openSeries(it)
+            }
+        }
+        // Tap auf das Statistik-Widget.
+        val pendingStats by container.pendingOpenStats.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingStats) {
+            if (pendingStats) {
+                container.pendingOpenStats.value = false
+                nav.navigate(Routes.STATS)
+            }
+        }
+        Scaffold(
+            containerColor = AniworldColors.Background,
+            bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
+        ) { padding ->
+            AppBackground(Modifier.padding(bottom = padding.calculateBottomPadding())) {
+                NavHost(nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize()) {
+                    composable(Tab.Home.route) {
+                        HomeScreen(
+                            onOpenSeries = openSeries,
+                            onResume = container.playback::resume,
+                            onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
+                        )
+                    }
+                    composable(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    composable(Tab.Search.route) {
+                        SearchScreen(onOpenSeries = openSeries, onOpenAllSeries = { nav.navigate(Routes.ALL_SERIES) })
+                    }
+                    composable(Routes.ALL_SERIES) { AllSeriesScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    composable(
+                        Routes.GENRE,
+                        arguments = listOf("slug", "name").map { navArgument(it) { type = NavType.StringType; defaultValue = "" } },
+                    ) { entry ->
+                        val slug = entry.arguments?.getString("slug").orEmpty()
+                        GenreSeriesScreen(
+                            slug = slug,
+                            name = entry.arguments?.getString("name").orEmpty().ifEmpty { slug },
+                            onBack = { nav.popBackStack() },
+                            onOpenSeries = openSeries,
+                        )
+                    }
+                    composable(Tab.History.route) { HistoryScreen(onOpenSeries = openSeries, onResume = container.playback::resume, onOpenStats = { nav.navigate(Routes.STATS) }) }
+                    composable(Routes.STATS) { StatsScreen(onBack = { nav.popBackStack() }) }
+                    composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries, onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) }) }
+                    composable(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    composable(Tab.Settings.route) {
+                        SettingsScreen(
+                            onOpenLicenses = { nav.navigate(Routes.LICENSES) },
+                            onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
+                            onOpenLogin = { nav.navigate(Routes.LOGIN) },
+                            onOpenPatchNotes = { nav.navigate(Routes.PATCHNOTES) },
+                            onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                            onOpenStats = { nav.navigate(Routes.STATS) },
+                        )
+                    }
+                    composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }
+                    composable(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
+                        LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
+                    }
+                    composable(Routes.PATCHNOTES) { PatchNotesScreen(container.updates, onBack = { nav.popBackStack() }) }
+                    composable(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
+                    composable(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
+                    composable(
+                        Routes.SERIES,
+                        arguments = listOf("slug", "title", "url", "cover").map {
+                            navArgument(it) { type = NavType.StringType; defaultValue = "" }
+                        },
+                    ) { entry ->
+                        SeriesScreen(
+                            series = remember(entry) { Routes.seriesFrom(entry) },
+                            onBack = { nav.popBackStack() },
+                            onOpenGenre = { nav.navigate(Routes.genre(it.slug, it.name)) },
+                            onPlay = { s, ep, eps, fromStart -> container.playback.play(s, ep, eps, fromStart = fromStart) },
+                            onResume = container.playback::resume,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(nav: NavHostController, current: Tab, onSelect: (Tab) -> Unit) {
+    NavigationBar(containerColor = AniworldColors.Surface) {
+        for (tab in Tab.entries) {
+            NavigationBarItem(
+                selected = tab == current,
+                onClick = {
+                    onSelect(tab)
+                    nav.navigate(tab.route) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(tab.label, maxLines = 1, softWrap = false, fontSize = 10.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = AniworldColors.Accent,
+                    selectedTextColor = AniworldColors.Accent,
+                    unselectedIconColor = AniworldColors.TextSecondary,
+                    unselectedTextColor = AniworldColors.TextSecondary,
+                    indicatorColor = Color.Transparent,
+                ),
+            )
+        }
+    }
+}

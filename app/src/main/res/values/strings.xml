@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AniWorld</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="channel_new_episodes">Neue Folgen</string>
+    <string name="channel_app_updates">App-Updates</string>
+    <string name="channel_streak">Streak-Erinnerung</string>
+    <string name="widget_continue_description">Mach da weiter, wo du aufgehört hast</string>
+    <string name="widget_stats_description">Deine Woche in Zahlen</string>
+    <string name="widget_streak_description">Deine Tage am Stück</string>
+</resources>

@@ -24,7 +24,12 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 - Commits nur **lokal**. Vor jedem `git push` (egal welcher Branch) dem User Bescheid sagen und
   **auf seine ausdrückliche Bestätigung warten**. Eine frühere Freigabe gilt nicht für spätere Pushes.
 - Push nur per SSH (`git@github.com:Emanschi/aniworld-android.git`).
-- Keine Force-Pushes, kein Löschen von Remote-Branches oder Tags, keine Release-Tags (`v*`) ohne Freigabe.
+- **Mergen und Branches löschen:** Ein Agent darf Pull Requests (z. B. mit `gh pr merge`) mergen und
+  bereits gemergte Feature-Branches (lokal und auf GitHub) löschen, aber **jedes Mal erst nach
+  ausdrücklicher Bestätigung des Users** für genau diese Aktion. Fremde Branches nur, wenn der User es
+  sagt. Merges nach `main` zusätzlich nur laut „Release“ unten.
+- Keine Force-Pushes, kein Löschen von Tags oder ungemergten Branches, keine Release-Tags (`v*`) ohne
+  Freigabe.
 - Commits und Tags nur mit der GitHub-noreply-Adresse der jeweiligen Person, nie mit einer privaten
   E-Mail (`git config user.email` vor dem ersten Commit prüfen): Emanschi
   `176057845+Emanschi@users.noreply.github.com`, Axsel1 `274859569+Axsel1-eins@users.noreply.github.com`.
@@ -36,7 +41,8 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 - **Keine kostenpflichtige Pipeline.** APKs werden **lokal** mit Gradle gebaut und im Emulator oder auf
   dem Gerät getestet. Release-APKs baut der User lokal, signiert sie mit seinem eigenen Schlüssel und
   lädt sie selbst hoch.
-- Erlaubt ist höchstens ein GitHub-Actions-Workflow, der Unit-Tests auf `ubuntu-latest` ausführt.
+- Erlaubt ist höchstens ein GitHub-Actions-Workflow, der Unit-Tests auf `ubuntu-latest` ausführt:
+  `.github/workflows/tests.yml` (`:core:test` bei PRs nach `dev`/`main`, Actions auf Commit-SHAs gepinnt).
   Kein macOS-Runner, keine Release- oder APK-Builds in der CI, keine Secrets in der CI.
 - **Workflows (`.github/workflows/**`) und Release-Skripte (`scripts/**`) dürfen nur nach vorheriger
   Rückfrage beim User angelegt oder geändert werden.** Das gilt auch für scheinbar kleine Änderungen
@@ -51,8 +57,20 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 2. `versionName` und `versionCode` in `app/build.gradle.kts` erhöhen (per PR nach `dev`).
 3. `dev` nach `main` mergen.
 4. Auf `main` den Tag `vX.Y.Z` setzen und (nach Freigabe) pushen.
-5. Der User baut die signierte Release-APK lokal und erstellt das GitHub-Release mit den Patchnotes.
+5. Der User baut die signierte Release-APK lokal (`./gradlew :app:assembleRelease` →
+   `app/build/outputs/apk/release/app-release.apk`) und erstellt das GitHub-Release mit den Patchnotes.
    Tags nicht löschen oder verschieben; Fehler per PR beheben und eine neue Patch-Version taggen.
+
+### Signatur
+
+- Signiert wird mit dem Release-Schlüssel des Users. Gradle liest ihn aus der lokalen
+  `keystore.properties` im Repo-Ordner (Vorlage: `keystore.properties.example`). Fehlt die Datei, entsteht
+  nur `app-release-unsigned.apk`.
+- Keystore, Passwörter und `keystore.properties` kommen nie ins Repo, nie in die CI und nie in Chat,
+  Logs oder Commit-Messages. Agents erzeugen, lesen oder ändern den echten Schlüssel nicht.
+- Alle Releases müssen mit demselben Schlüssel signiert sein, sonst lassen sich Updates nicht über die
+  installierte App installieren. Der Schlüssel muss deshalb gesichert sein (z. B. in einem
+  Passwort-Manager).
 
 ## Lizenzen & Pflichtangaben (immer!)
 
@@ -111,5 +129,27 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   letzten Stand geändert haben (z. B. nach `git pull`/`fetch` oder beim Session-Start), muss er den
   jeweiligen User nicht nur im Chat, sondern zusätzlich per Desktop-Benachrichtigung (z. B. `notify-send`)
   informieren.
-- **Umgebung:** Installationen (Android-SDK, JDK, Pakete) nur nach Rückfrage. Bei Shells mit
-  Start-Banner (z. B. fastfetch) das Banner in Ausgaben ignorieren.
+- Bei Shells mit Start-Banner (z. B. fastfetch) das Banner in Ausgaben ignorieren.
+
+## Entwicklungsumgebung (zuerst prüfen, Pflicht)
+
+Bevor ein Agent Code schreibt, baut oder testet, prüft er auf dem jeweiligen Rechner, ob die Umgebung
+unten vollständig ist. Fehlt etwas, wird es **zuerst** installiert, erst danach wird entwickelt.
+Installationen, Downloads und Änderungen an Shell-Dateien (z. B. `~/.bashrc`) nur nach Rückfrage beim
+User; Lizenzen/Bedingungen bestätigt der User selbst. Wird eine Version hier geändert (z. B. neues
+`compileSdk`), die Liste im selben Commit anpassen.
+
+| Teil | Soll-Stand | Prüfen |
+|---|---|---|
+| JDK | System-OpenJDK (aktuell 27, Gradle 9.9 + AGP 9.5 laufen damit). Nur falls Gradle, AGP oder Kotlin damit nicht laufen: zusätzlich die neueste LTS (`jdk25-openjdk` unter Arch) und Gradle per `org.gradle.java.home` in der **lokalen** `~/.gradle/gradle.properties` darauf zeigen lassen (nie im Repo). | `java -version` |
+| Android-SDK | `~/Android/Sdk`, Command-Line-Tools von Google (`commandlinetools-linux_latest.zip` von `dl.google.com`) entpackt nach `~/Android/Sdk/cmdline-tools/latest`. Keine AUR-Pakete. | `ls ~/Android/Sdk` |
+| SDK-Pakete | `platform-tools`, `build-tools;37.0.0`, `platforms;android-37.2` (= `compileSdk` 37.2; Gradle installiert fehlende Plattformen selbst nach) | `sdkmanager --list_installed` |
+| Emulator | `emulator`, `system-images;android-37.0;google_apis;x86_64`, AVD `Pixel10_API37` (Profil `pixel_10`). Braucht KVM (`/dev/kvm` für den User les- und schreibbar). | `emulator -list-avds` |
+| Umgebungsvariablen | `ANDROID_HOME=$HOME/Android/Sdk`; `PATH` um `cmdline-tools/latest/bin`, `platform-tools`, `emulator` erweitert. Alternativ `sdk.dir` in `local.properties` (gitignored). | `echo $ANDROID_HOME`, `adb version` |
+| Gerät | Emulator oder Handy mit USB-Debugging | `adb devices` |
+
+Hinweise:
+- `sdkmanager` ist inzwischen ein Wrapper der neuen „Android CLI“ (`android sdk`); `--licenses` ist
+  nicht mehr nötig. Paketnamen in `--list` erscheinen mit `/`, bei der Installation gehen `;`.
+- Der Emulator speichert beim Beenden einen Quickboot-Snapshot (`default_boot`). Für einen frischen
+  Start ohne Snapshot: `emulator -avd Pixel10_API37 -no-snapshot-load -no-snapshot-save`.
