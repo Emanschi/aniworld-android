@@ -26,6 +26,7 @@ class ExtractorRegistry(val extractors: Map<String, StreamExtractor>) {
         val Default = ExtractorRegistry(
             mapOf(
                 "voe" to VoeExtractor(),
+                "vidmoly" to VidmolyExtractor(),
             ),
         )
     }
