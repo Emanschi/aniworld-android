@@ -50,6 +50,7 @@ class AppContainer(context: Context) {
     /** Von einem Tap auf das Statistik-Widget gesetzt. */
     val pendingOpenStats = MutableStateFlow(false)
     val widgets = WidgetUpdater(appContext, this).also { it.start() }
+    val sync = io.github.emanschi.aniworldandroid.sync.SyncService(appContext, library, stats).also { it.start() }
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
     fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)

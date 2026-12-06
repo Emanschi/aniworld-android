@@ -155,6 +155,7 @@ fun SettingsScreen(
         SettingsSection("Statistik") {
             SettingsRow("Statistiken", icon = androidx.compose.material.icons.Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
         }
+        io.github.emanschi.aniworldandroid.ui.sync.SyncSettingsSection(io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.sync)
         io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection(onOpenDownloads)
         NotificationsSettingsSection()
         SettingsSection("Daten") {

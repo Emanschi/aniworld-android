@@ -72,7 +72,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
 - [x] **3.4** Benachrichtigungen bei neuen Folgen (WorkManager) und Streak-Erinnerung.
 - [x] **3.5** Widget mit Glance.
-- [ ] **3.6** Sync über einen per Storage Access Framework gewählten Ordner (z. B. Google Drive);
+- [x] **3.6** Sync über einen per Storage Access Framework gewählten Ordner (z. B. Google Drive);
   Zusammenführen wie im iOS-Repo. Google-Drive-API erst später und nur nach Rückfrage.
 - [x] **3.7** Patchnotes-Popup nach Updates, Update-Hinweis über die GitHub-API mit Installation per
   Knopfdruck (APK aus dem GitHub-Release über den System-Installer), „Fehler melden“-Link,
