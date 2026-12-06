@@ -4,41 +4,61 @@
 
 **Anime von aniworld.to als native Android-App, mit eigenem Player, Downloads und ohne Account.**
 
-![Status: in Entwicklung](https://img.shields.io/badge/Status-in%20Entwicklung-orange)
+[![Release](https://img.shields.io/github/v/release/Emanschi/aniworld-android?label=Version)](https://github.com/Emanschi/aniworld-android/releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 [![Lizenz: GPL-3.0](https://img.shields.io/badge/Lizenz-GPL--3.0-blue)](LICENSE)
 
 </div>
 
 > [!NOTE]
-> Inoffizielles Fan-Projekt, nicht mit aniworld.to verbunden. Android-Version von
-> [Emanschi/aniworld-ios](https://github.com/Emanschi/aniworld-ios), beide basieren auf dem Python-Tool
-> [dxmoc/aniworld-cli](https://github.com/dxmoc/aniworld-cli). Danke an die Autoren des Originals.
+> Inoffizielles Fan-Projekt, nicht mit aniworld.to verbunden. Die App ist die Android-Portierung von
+> **[AniWorld für iOS (Emanschi/aniworld-ios)](https://github.com/Emanschi/aniworld-ios)**. Beide
+> basieren auf dem Python-Tool [dxmoc/aniworld-cli](https://github.com/dxmoc/aniworld-cli). Danke an die
+> Autoren des Originals.
 
-> [!WARNING]
-> Die App ist noch im Aufbau, es gibt noch keine Version zum Herunterladen. Den Fortschritt siehst du
-> in der [TODO-Liste](https://github.com/Emanschi/aniworld-android/blob/dev/TODO.md) auf dem Branch `dev`.
+## Installation
 
-## Geplante Funktionen
+1. Die neueste `.apk` unter [Releases](https://github.com/Emanschi/aniworld-android/releases/latest)
+   auf dem Handy herunterladen.
+2. Die Datei öffnen. Fragt Android nach, die Installation aus dieser Quelle (z. B. Browser oder
+   Dateien-App) einmalig erlauben.
+3. Updates installierst du genauso über die alte Version. Deine Daten bleiben dabei erhalten. In den
+   Einstellungen zeigt die App an, ob es eine neue Version gibt.
 
-Gleicher Umfang wie die iOS-App, angepasst an Android:
+Voraussetzung ist Android 8.0 oder neuer. Die App gibt es nicht im Play Store.
 
-- Suche, Startseite, Entdecken nach Genre, Kalender für neue Folgen
-- Eigener Player (Media3/ExoPlayer) mit Intro/Outro überspringen und Autoplay
-- GerDub, GerSub, EngSub; mehrere Hoster mit automatischem Fallback
-- Downloads für Folgen und ganze Staffeln
-- Favoriten, Weiterschauen mit Fortschritt, Benachrichtigung bei neuen Folgen, Widget
-- Chromecast
-- Statistiken mit Streak und Monatsrückblick
-- Optionaler Sync über einen selbst gewählten Ordner (z. B. in Google Drive)
+## Funktionen
+
+- **Entdecken:** Suche, Startseite, Genres und ein Kalender für neue Folgen
+- **Player:** Eigener Player (Media3/ExoPlayer) mit Bild im Bild, Intro/Outro überspringen und Autoplay
+- **Sprachen und Hoster:** GerDub, GerSub und EngSub; mehrere Hoster mit automatischem Fallback
+- **Downloads:** Einzelne Folgen und ganze Staffeln zum Offline-Schauen
+- **Chromecast:** Streamen auf den Fernseher, ohne Google-SDK
+- **Merken:** Favoriten, Weiterschauen mit Fortschritt, Benachrichtigungen bei neuen Folgen und ein Widget
+- **Statistiken:** Streak und Monatsrückblick
+- **Sync:** Optional über einen selbst gewählten Ordner (z. B. in Google Drive)
 
 **Datenschutz:** Kein Account nötig, keine eigenen Server, kein Tracking.
+
+## Verhältnis zur iOS-App
+
+Die Vorlage für Funktionen und Verhalten ist die
+[iOS-App](https://github.com/Emanschi/aniworld-ios). **Neue Funktionen und Bugfixes erscheinen meistens
+zuerst dort** und werden danach nach Android übernommen. Ein Android-Update kann deshalb etwas später
+kommen.
+
+## Fehler melden
+
+Fehler und Ideen bitte als [Issue](https://github.com/Emanschi/aniworld-android/issues) melden. Gib dabei
+die App-Version (Einstellungen → Installierte Version), dein Gerät, die Android-Version und die Schritte an,
+mit denen der Fehler auftritt. Betrifft ein Fehler auch die iOS-App, gerne zusätzlich dort
+[ein Issue anlegen](https://github.com/Emanschi/aniworld-ios/issues).
 
 ## Selbst bauen
 
 Voraussetzungen: ein aktuelles JDK, das Android-SDK (Plattform 37) und ein Emulator oder Android-Gerät.
-Die genaue Liste steht in [AGENTS.md](AGENTS.md#entwicklungsumgebung-zuerst-prüfen-pflicht). Das
-Gradle-Projekt folgt in Kürze, danach:
+Die genaue Liste steht in [AGENTS.md](AGENTS.md#entwicklungsumgebung-zuerst-prüfen-pflicht).
 
 ```bash
 ./gradlew :core:test :app:assembleDebug
@@ -46,9 +66,8 @@ Gradle-Projekt folgt in Kürze, danach:
 
 ## Mitmachen
 
-Fehler und Ideen gerne als [Issue](https://github.com/Emanschi/aniworld-android/issues). Entwickelt
-wird auf `dev`, Änderungen kommen per Pull Request von einem Feature-Branch nach `dev`. Die Regeln für
-Mitwirkende (auch für AI-Agents) stehen in [AGENTS.md](AGENTS.md).
+Entwickelt wird auf `dev`. Änderungen kommen per Pull Request von einem Feature-Branch nach `dev`. Die
+Regeln für Mitwirkende (auch für AI-Agents) stehen in [AGENTS.md](AGENTS.md).
 
 ## Haftungsausschluss
 
