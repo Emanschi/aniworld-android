@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.core.parse
 
+import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.URI
 
@@ -20,6 +21,16 @@ internal object Support {
     fun cleanHtmlText(text: String): String {
         val stripped = text.replace(TAG, "")
         return Parser.unescapeEntities(stripped, false).trim()
+    }
+
+    /** Quelle eines (ggf. nachgeladenen) Bildes; überspringt den 1×1-Platzhalter `data:`. */
+    fun imageSource(img: Element?): String? {
+        if (img == null) return null
+        for (attr in listOf("data-src", "src")) {
+            val value = img.attr(attr)
+            if (value.isNotEmpty() && !value.startsWith("data:")) return value
+        }
+        return null
     }
 
     /** Der Slug, wenn `link` die Wurzel einer Serie ist (`/anime/<slug>` oder alt `/anime/stream/<slug>`). */

@@ -32,7 +32,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **1.3** Suche-Parser (`/api/search/suggest` und altes Array-Format) mit kotlinx.serialization-json
   und jsoup (Entitäten). Das Serialization-Plugin für `@Serializable`-Modelle (Speichern, Schlüssel
   kompatibel zu den iOS-Sync-Dateien, alte Cover-Links verwerfen) kommt mit 2.2.
-- [ ] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`).
+- [x] **1.4** Startseiten-Parser (`HomeParser`, neues Design `v2-poster`/`v2-listcard`, Rückfall aufs alte
+  Design; bei Reitern nur der aktive).
 - [ ] **1.5** Serien- und Staffelseiten-Parser inkl. `upcoming`/„Demnächst“-Folgen.
 - [ ] **1.6** Episoden-Parser (Sprachen, Hoster-Links, Redirect `/r`).
 - [ ] **1.7** Genre- und Kalender-Parser (inkl. Paging).
