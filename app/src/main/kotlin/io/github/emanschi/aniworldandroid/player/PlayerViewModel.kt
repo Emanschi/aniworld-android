@@ -199,11 +199,21 @@ class PlayerViewModel(
         })
         recorder.onStreakExtended = { days -> celebrateStreak(days) }
         beginLoad(session.startAt, session.language, emptySet())
+        noteSeriesMeta()
         viewModelScope.launch {
             while (isActive) {
                 tick()
                 delay(500)
             }
+        }
+    }
+
+    /** Genres für die Statistik nachladen, wenn die Serienseite noch nie geöffnet war (z. B. Start aus Weiterschauen). */
+    private fun noteSeriesMeta() {
+        val slug = series.slug
+        if (stats.hasSeriesMeta(slug)) return
+        viewModelScope.launch {
+            runCatching { service.seriesDetail(slug) }.getOrNull()?.let { stats.noteSeries(it) }
         }
     }
 

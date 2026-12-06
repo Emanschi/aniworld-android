@@ -56,6 +56,8 @@ class StatsRepository(private val file: File, private val prefs: SharedPreferenc
         changed()
     }
 
+    fun hasSeriesMeta(slug: String): Boolean = synchronized(lock) { state.seriesMeta.containsKey(slug) }
+
     /** Genres und Altersfreigabe einer Serie für die Genre-Statistik. */
     fun noteSeries(detail: SeriesDetail) {
         if (detail.genres.isEmpty()) return
