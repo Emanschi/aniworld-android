@@ -126,6 +126,12 @@ fun AppRoot(container: AppContainer) {
         (updateCheck as? UpdateManager.CheckState.Available)?.update
             ?.takeIf { patchNotes == null && it.version != postponed }
             ?.let { UpdateDialog(container.updates, it) }
+        // Abgleich: Rückfrage bei Konflikten, sonst einmal der Hinweis auf die Einrichtung.
+        val syncState by container.sync.state.collectAsStateWithLifecycle()
+        syncState.conflict?.let { io.github.emanschi.aniworldandroid.ui.sync.SyncConflictDialog(container.sync, it) }
+        if (syncState.showOnboarding && syncState.conflict == null && patchNotes == null && updateCheck !is UpdateManager.CheckState.Available) {
+            io.github.emanschi.aniworldandroid.ui.sync.SyncOnboardingDialog(container.sync)
+        }
         val backStack by nav.currentBackStackEntryAsState()
         var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
         // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.

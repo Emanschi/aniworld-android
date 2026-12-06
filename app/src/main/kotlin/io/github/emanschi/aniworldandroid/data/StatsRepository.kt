@@ -94,6 +94,44 @@ class StatsRepository(private val file: File, private val prefs: SharedPreferenc
         return WatchStatsCalculator(sessions = s.sessions, interval = interval, zone = zone, seriesMeta = s.seriesMeta).compute()
     }
 
+    // Abgleich (Ordner-Sync)
+
+    /** Zählt bei jeder lokalen Änderung hoch (nicht bei [apply]). */
+    @Volatile
+    var localRevision = 0
+        private set
+
+    /** Wird nach jeder lokalen Änderung aufgerufen (auf beliebigem Thread), nicht nach [apply]. */
+    @Volatile
+    var onChange: (() -> Unit)? = null
+
+    fun exportState(): StatsState = synchronized(lock) { state }
+
+    /** Was dieses Gerät in seine Sync-Datei schreibt: nur hier aufgezeichnete Sitzungen. */
+    fun exportOwnState(): StatsState = synchronized(lock) {
+        state.copy(sessions = state.sessions.filter { it.deviceId == deviceId }, dataUsage = state.dataUsage.filter { it.deviceId == deviceId })
+    }
+
+    /** Übernimmt einen zusammengeführten Stand; `restoredAt` gehört nur diesem Gerät. */
+    fun apply(merged: StatsState) {
+        val changed = synchronized(lock) {
+            val next = merged.copy(restoredAt = state.restoredAt)
+            if (next == state) false else { state = next; true }
+        }
+        if (changed) changed(local = false)
+    }
+
+    /** „Dieses Gerät behalten“ / Sicherung wiederherstellen: behält (oder setzt) die Statistik und markiert sie. */
+    fun assertLocal(restoring: StatsState? = null, floor: Instant?) {
+        synchronized(lock) {
+            val base = restoring ?: state
+            val newest = listOfNotNull(Instant.now(), floor, base.resetAt).max()
+            state = base.copy(restoredAt = newest.plusSeconds(1))
+        }
+        changed()
+        flush()
+    }
+
     fun streak(now: Instant = Instant.now()): WatchStreak = WatchStreak.compute(sessions, now)
 
     /** Schreibt sofort (z. B. beim Schließen des Players). */
@@ -102,8 +140,12 @@ class StatsRepository(private val file: File, private val prefs: SharedPreferenc
         write()
     }
 
-    private fun changed(bump: Boolean = true) {
+    private fun changed(bump: Boolean = true, local: Boolean = true) {
         if (bump) _version.value += 1
+        if (local) {
+            localRevision += 1
+            onChange?.invoke()
+        }
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(1_000)
