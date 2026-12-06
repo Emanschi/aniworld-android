@@ -41,7 +41,7 @@ class PlayerActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val c = container
-                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, checkNotNull(c.playback.session.value))
+                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, c.stats, checkNotNull(c.playback.session.value))
             }
         }
     }
@@ -139,6 +139,7 @@ class PlayerActivity : ComponentActivity() {
         if (!isFinishing) {
             vm.saveProgress()
             container.library.flush()
+            container.stats.flush()
         }
     }
 

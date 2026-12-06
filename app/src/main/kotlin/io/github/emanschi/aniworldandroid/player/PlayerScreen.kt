@@ -240,6 +240,12 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = overlayBottom),
             )
         }
+        state.streakCelebration?.let { days ->
+            StreakCelebrationBanner(
+                days, onDismiss = vm::dismissStreakCelebration,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp),
+            )
+        }
         if (state.introPromptVisible && !editorOpen && state.countdown == null) {
             IntroPromptCard(
                 onSet = { vm.dismissIntroPrompt(); editorOpen = true },

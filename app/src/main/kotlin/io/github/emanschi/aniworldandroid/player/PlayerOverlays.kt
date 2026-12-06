@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +55,29 @@ fun SkipPillButton(pill: SkipPill, onClick: () -> Unit, modifier: Modifier = Mod
     ) {
         Text(pill.title, color = Color.White, fontWeight = FontWeight.SemiBold)
         Icon(Icons.Filled.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Kurzes Banner, wenn eine ganz geschaute Folge den Streak startet oder verlängert. */
+@Composable
+fun StreakCelebrationBanner(days: Int, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(AniworldColors.SurfaceHigh.copy(alpha = 0.95f), RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFFFF8A1F).copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = Color(0xFFFF8A1F), modifier = Modifier.size(30.dp))
+        Column {
+            Text(if (days <= 1) "Streak gestartet!" else "Streak verlängert!", color = Color.White, fontWeight = FontWeight.Bold)
+            Text(
+                if (days <= 1) "Tag 1 – schau morgen wieder eine Folge." else "$days Tage am Stück. Weiter so!",
+                color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
