@@ -151,7 +151,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
         )
         // Beim Casten statt des (pausierten) Videos: wo die Folge läuft, Lautstärke, Beenden.
-        if (cast.isActive && !inPip) CastBackdrop(vm, state)
+        if (cast.isActive && !inPip) CastBackdrop(state)
         if (inPip) return@Box
         // Tippen blendet die Bedienelemente ein/aus, Doppeltippen spult ±10 s, Wischen links/rechts
         // ändert Helligkeit bzw. Lautstärke.
@@ -207,6 +207,9 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                 },
         )
         feedback?.let { GestureIndicator(it, Modifier.align(Alignment.Center)) }
+        if (cast.isActive) {
+            CastPanel(vm, Modifier.align(Alignment.TopCenter).padding(top = 76.dp, start = 24.dp, end = 24.dp))
+        }
 
         if (state.isBuffering && state.loading == null && state.error == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White)

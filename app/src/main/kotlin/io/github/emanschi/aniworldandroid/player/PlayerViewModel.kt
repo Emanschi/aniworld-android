@@ -130,8 +130,20 @@ class PlayerViewModel(
         .setHandleAudioBecomingNoisy(true)
         .build()
 
+    /** Chromecast-Sitzung; solange sie läuft, pausiert der lokale Player und die Bedienung geht an den Fernseher. */
+    val cast = CastController(context.applicationContext, castProxy)
+
+    /** Für die Media-Session: meldet beim Casten den Zustand des Fernsehers (Sperrbildschirm). */
+    private val sessionPlayer = CastAwarePlayer(
+        player,
+        castState = { cast.state.value },
+        onPlay = { cast.play() },
+        onPause = { cast.pause() },
+        onSeek = { seekTo(it) },
+    )
+
     /** Für Benachrichtigung, Sperrbildschirm und Bild im Bild. */
-    private val mediaSession: MediaSession = MediaSession.Builder(context.applicationContext, player)
+    private val mediaSession: MediaSession = MediaSession.Builder(context.applicationContext, sessionPlayer)
         .setSessionActivity(
             PendingIntent.getActivity(
                 context.applicationContext, 0,
@@ -173,8 +185,6 @@ class PlayerViewModel(
     /** Nach einem Decoder-Fehler einmal mit Software-Decoder neu versuchen (z. B. fehlerhafte Hardware-Decoder). */
     @Volatile private var preferSoftwareDecoder = false
 
-    /** Chromecast-Sitzung; solange sie läuft, pausiert der lokale Player und die Bedienung geht an den Fernseher. */
-    val cast = CastController(context.applicationContext, castProxy)
     /** Was zuletzt geladen wurde, um es an den Fernseher zu schicken. */
     private var castSource: CastSource? = null
     private val casting get() = cast.isActive
@@ -213,6 +223,7 @@ class PlayerViewModel(
         cast.onStatus = { _ -> castStatusChanged() }
         cast.onFinished = { onEnded() }
         cast.onEnded = { last -> castDidEnd(last) }
+        viewModelScope.launch { cast.state.collect { sessionPlayer.castStateChanged() } }
         beginLoad(session.startAt, session.language, emptySet())
         noteSeriesMeta()
         viewModelScope.launch {

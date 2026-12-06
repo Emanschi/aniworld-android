@@ -174,43 +174,48 @@ private fun SectionTitle(text: String) {
  * Die normalen Bedienelemente des Players liegen darüber und steuern den Fernseher.
  */
 @Composable
-fun CastBackdrop(vm: PlayerViewModel, state: PlayerUiState, modifier: Modifier = Modifier) {
-    val cast by vm.cast.state.collectAsStateWithLifecycle()
+fun CastBackdrop(state: PlayerUiState, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(AniworldColors.Background)) {
-        Row(
-            Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            CoverImage(state.series.coverUrl, state.series.title, Modifier.width(120.dp))
-            Column(Modifier.widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CastConnected, null, tint = AniworldColors.Accent, modifier = Modifier.size(20.dp))
-                    Text(
-                        when {
-                            cast.phase == CastUiState.Phase.Connecting -> "Verbinde mit ${cast.deviceName}…"
-                            cast.isPaused -> "Pausiert auf ${cast.deviceName}"
-                            else -> "Läuft auf ${cast.deviceName}"
-                        },
-                        color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                cast.volume?.let { level ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Lautstärke des Fernsehers", tint = AniworldColors.TextSecondary, modifier = Modifier.size(20.dp))
-                        Slider(
-                            value = level.toFloat(),
-                            onValueChange = { vm.cast.setVolume(it.toDouble()) },
-                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = AniworldColors.Accent),
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        )
-                    }
-                }
-                TextButton(onClick = vm::stopCasting, modifier = Modifier.padding(start = 0.dp)) {
-                    Icon(Icons.Outlined.StopCircle, null, tint = AniworldColors.AccentPink, modifier = Modifier.size(18.dp))
-                    Text("Streamen beenden", color = AniworldColors.AccentPink, modifier = Modifier.padding(start = 6.dp))
-                }
+        CoverImage(
+            state.series.coverUrl, state.series.title,
+            Modifier.align(Alignment.CenterStart).padding(start = 48.dp).width(100.dp),
+        )
+    }
+}
+
+/**
+ * Status, Lautstärke und „Streamen beenden“ beim Casten. Liegt über der Gesten-Ebene (sonst kommen
+ * Tipps nicht an) und oberhalb der Play/Pause-Knöpfe, damit sich beides nicht überdeckt.
+ */
+@Composable
+fun CastPanel(vm: PlayerViewModel, modifier: Modifier = Modifier) {
+    val cast by vm.cast.state.collectAsStateWithLifecycle()
+    Column(modifier.widthIn(max = 380.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.CastConnected, null, tint = AniworldColors.Accent, modifier = Modifier.size(20.dp))
+            Text(
+                when {
+                    cast.phase == CastUiState.Phase.Connecting -> "Verbinde mit ${cast.deviceName}…"
+                    cast.isPaused -> "Pausiert auf ${cast.deviceName}"
+                    else -> "Läuft auf ${cast.deviceName}"
+                },
+                color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            cast.volume?.let { level ->
+                Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Lautstärke des Fernsehers", tint = AniworldColors.TextSecondary, modifier = Modifier.size(20.dp))
+                Slider(
+                    value = level.toFloat(),
+                    onValueChange = { vm.cast.setVolume(it.toDouble()) },
+                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = AniworldColors.Accent),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+            }
+            TextButton(onClick = vm::stopCasting) {
+                Icon(Icons.Outlined.StopCircle, null, tint = AniworldColors.AccentPink, modifier = Modifier.size(18.dp))
+                Text("Streamen beenden", color = AniworldColors.AccentPink, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }
