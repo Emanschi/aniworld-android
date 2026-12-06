@@ -57,7 +57,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **2.3** Startseite.
 - [x] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
 - [x] **2.5** Serienseite (Staffeln, Folgen, Sprachwahl, gesehen-Markierung).
-- [ ] **2.6** Player-Grundgerüst (Media3/ExoPlayer, HLS, Scrubber, Geschwindigkeit, Vollbild).
+- [x] **2.6** Player-Grundgerüst (Media3/ExoPlayer, HLS, Scrubber, Geschwindigkeit, Vollbild).
 - [ ] **2.7** Player-Extras: Intro/Outro festlegen und überspringen, Autoplay, Doppeltipp-Spulen,
   Wischgesten, Bild-in-Bild, Hintergrundwiedergabe mit Medien-Benachrichtigung.
 - [ ] **2.8** Favoriten und Weiterschauen mit Fortschritt.
