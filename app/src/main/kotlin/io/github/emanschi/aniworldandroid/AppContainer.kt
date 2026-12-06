@@ -42,6 +42,8 @@ class AppContainer(context: Context) {
     val stats = StatsRepository(appContext.filesDir.resolve("stats.json"), appContext.getSharedPreferences("stats", Context.MODE_PRIVATE))
     val playback = PlaybackCoordinator(appContext, service, library)
     val downloads = DownloadRepository(appContext, service, settings, library)
+    /** Liefert Streams und Downloads im WLAN an Chromecast-Empfänger aus (nur während des Castens aktiv). */
+    val castProxy by lazy { io.github.emanschi.aniworldandroid.cast.CastStreamProxy(downloads) }
     val episodeWatcher = EpisodeWatcher(appContext, service, library, settings)
     val streakReminders = StreakReminderScheduler(appContext, stats, settings).also { it.start() }
 

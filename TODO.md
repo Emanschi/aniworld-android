@@ -67,8 +67,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 - [x] **3.1** Downloads (Media3-Download im App-Speicher, ganze Staffel bzw. nur ungesehene Folgen, nur im
   WLAN, gesehene automatisch löschen, offline über die Downloads-Ansicht und die Serienseite abspielbar).
-- [ ] **3.2** Chromecast (offizielles Google-Cast-SDK; Lizenz vorher mit dem User klären; prüfen, ob der
-  eigene Web-Receiver aus dem iOS-Repo wiederverwendet werden kann).
+- [x] **3.2** Chromecast wie in der iOS-App: eigener CASTV2-Sender ohne Google-SDK, Googles Standard-Player
+  oder der eigene Web-Receiver aus dem iOS-Repo (App-ID in den Einstellungen), Stream-Proxy im WLAN.
 - [x] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
 - [x] **3.4** Benachrichtigungen bei neuen Folgen (WorkManager) und Streak-Erinnerung.
 - [x] **3.5** Widget mit Glance.

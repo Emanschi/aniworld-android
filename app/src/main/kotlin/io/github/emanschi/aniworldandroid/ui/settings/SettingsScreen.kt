@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -152,6 +153,7 @@ fun SettingsScreen(
             RowDivider()
             SwitchRow("Streams prüfen", s.verifyStreams, { v -> vm.update { it.copy(verifyStreams = v) } })
         }
+        CastSettingsSection(s.castReceiverAppId) { id -> vm.update { it.copy(castReceiverAppId = id) } }
         SettingsSection("Statistik") {
             SettingsRow("Statistiken", icon = androidx.compose.material.icons.Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
         }
@@ -220,4 +222,37 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/** Eigener Chromecast-Empfänger (Gegenstück zu `CastSettingsSection`). */
+@Composable
+private fun CastSettingsSection(appId: String, onChange: (String) -> Unit) {
+    SettingsSection(
+        "Fernseher (Chromecast)",
+        "Optional. Mit der App-ID deines eigenen Empfängers erscheint der Player auf dem Fernseher im AniWorld-Design. " +
+            "Ohne App-ID wird der Standard-Player von Google verwendet. Ist der eigene Empfänger nicht erreichbar, " +
+            "springt die App automatisch auf den Standard-Player zurück.",
+    ) {
+        androidx.compose.material3.TextField(
+            value = appId,
+            onValueChange = { onChange(it.uppercase().filter { c -> c.isLetterOrDigit() }.take(16)) },
+            placeholder = { Text("Eigene Empfänger-App-ID", color = AniworldColors.TextTertiary) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+            ),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = AniworldColors.Accent,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
