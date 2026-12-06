@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
@@ -73,7 +74,7 @@ private const val SORT_KEY = "favoritesSort"
 /** Tab „Favoriten“ (Gegenstück zu `FavoritesView`). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit) {
+fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenDownloads: () -> Unit) {
     val library = LocalAppContainer.current.library
     val snapshot by library.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -91,6 +92,9 @@ fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle("Favoriten") {
+            IconButton(onClick = onOpenDownloads) {
+                Icon(Icons.Outlined.Download, contentDescription = "Downloads", tint = Color.White)
+            }
             Box {
                 IconButton(onClick = { sortMenu = true }, enabled = series.isNotEmpty()) {
                     Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "Sortierung", tint = if (series.isNotEmpty()) Color.White else AniworldColors.TextTertiary)

@@ -65,8 +65,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 ## Phase 3 – Erweiterte Funktionen
 
-- [ ] **3.1** Downloads (Media3-Download/WorkManager im App-Speicher, ganze Staffel bzw. nur ungesehene
-  Folgen, nur im WLAN, gesehene automatisch löschen, offline über die Serienseite abspielbar, Cover offline).
+- [x] **3.1** Downloads (Media3-Download im App-Speicher, ganze Staffel bzw. nur ungesehene Folgen, nur im
+  WLAN, gesehene automatisch löschen, offline über die Downloads-Ansicht und die Serienseite abspielbar).
 - [ ] **3.2** Chromecast (offizielles Google-Cast-SDK; Lizenz vorher mit dem User klären; prüfen, ob der
   eigene Web-Receiver aus dem iOS-Repo wiederverwendet werden kann).
 - [ ] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
