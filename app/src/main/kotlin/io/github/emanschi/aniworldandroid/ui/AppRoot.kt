@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -41,6 +42,8 @@ import io.github.emanschi.aniworldandroid.AppContainer
 import io.github.emanschi.aniworldandroid.core.Aniworld
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.ui.components.EmptyStateView
+import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
+import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
 import io.github.emanschi.aniworldandroid.ui.settings.CustomSkipListScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicenseDetailScreen
 import io.github.emanschi.aniworldandroid.ui.settings.LicensesScreen
@@ -65,6 +68,7 @@ object Routes {
     const val LICENSES = "licenses"
     const val LICENSE = "licenses/{index}"
     const val CUSTOM_SKIPS = "custom-skips"
+    const val CALENDAR = "calendar"
     const val SERIES = "series/{slug}?title={title}&url={url}&cover={cover}"
 
     fun series(s: SeriesSummary): String =
@@ -100,13 +104,22 @@ fun AppRoot(container: AppContainer) {
         var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
         // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.
         Tab.entries.firstOrNull { it.route == backStack?.destination?.route }?.let { currentTab = it }
+        val openSeries: (SeriesSummary) -> Unit = { nav.navigate(Routes.series(it)) }
         Scaffold(
             containerColor = AniworldColors.Background,
             bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
         ) { padding ->
             AppBackground(Modifier.padding(bottom = padding.calculateBottomPadding())) {
                 NavHost(nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize()) {
-                    composable(Tab.Home.route) { Placeholder("Start") }
+                    composable(Tab.Home.route) {
+                        HomeScreen(
+                            onOpenSeries = openSeries,
+                            // Bis der Player steht (2.6), führt „Weiterschauen“ zur Serienseite.
+                            onResume = { openSeries(it.series) },
+                            onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
+                        )
+                    }
+                    composable(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
                     composable(Tab.Search.route) { Placeholder("Suche") }
                     composable(Tab.History.route) { Placeholder("Weiterschauen") }
                     composable(Tab.Favorites.route) { Placeholder("Favoriten") }
@@ -149,7 +162,7 @@ private fun BottomBar(nav: NavHostController, current: Tab, onSelect: (Tab) -> U
                     }
                 },
                 icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(tab.label, maxLines = 1) },
+                label = { Text(tab.label, maxLines = 1, softWrap = false, fontSize = 10.sp) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = AniworldColors.Accent,
                     selectedTextColor = AniworldColors.Accent,
