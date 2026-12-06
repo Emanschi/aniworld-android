@@ -37,6 +37,8 @@ data class AppSettings(
     val streakReminders: Boolean = false,
     /** Uhrzeit der Streak-Erinnerung in Minuten ab Mitternacht. */
     val streakReminderMinutes: Int = 19 * 60,
+    /** App-ID des eigenen Chromecast-Empfängers; leer = Standard-Player von Google. */
+    val castReceiverAppId: String = "",
 ) {
     val streamPreferences: StreamPreferences get() = StreamPreferences(languagePriority, hosterPriority)
 
@@ -82,6 +84,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             notifyAppUpdates = prefs.getBoolean(K_NOTIFY_UPDATES, d.notifyAppUpdates),
             streakReminders = prefs.getBoolean(K_STREAK_REMINDERS, d.streakReminders),
             streakReminderMinutes = prefs.getInt(K_STREAK_MINUTES, d.streakReminderMinutes).coerceIn(0, 24 * 60 - 1),
+            castReceiverAppId = prefs.getString(K_CAST_APP_ID, null) ?: d.castReceiverAppId,
         )
     }
 
@@ -103,6 +106,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             .putBoolean(K_NOTIFY_UPDATES, s.notifyAppUpdates)
             .putBoolean(K_STREAK_REMINDERS, s.streakReminders)
             .putInt(K_STREAK_MINUTES, s.streakReminderMinutes)
+            .putString(K_CAST_APP_ID, s.castReceiverAppId)
             .apply()
     }
 
@@ -123,5 +127,6 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val K_NOTIFY_UPDATES = "settings.notifyAppUpdates"
         const val K_STREAK_REMINDERS = "settings.streakReminders"
         const val K_STREAK_MINUTES = "settings.streakReminderMinutes"
+        const val K_CAST_APP_ID = "settings.castReceiverAppID"
     }
 }

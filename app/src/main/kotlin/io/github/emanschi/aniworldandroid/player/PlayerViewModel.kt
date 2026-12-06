@@ -25,6 +25,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.offline.DownloadRequest
 import io.github.emanschi.aniworldandroid.download.DownloadRepository
 import io.github.emanschi.aniworldandroid.data.StatsRepository
+import io.github.emanschi.aniworldandroid.cast.CastController
+import io.github.emanschi.aniworldandroid.cast.CastDiscovery
+import io.github.emanschi.aniworldandroid.cast.CastSource
+import io.github.emanschi.aniworldandroid.cast.CastStreamProxy
+import io.github.emanschi.aniworldandroid.cast.CastUiState
 import io.github.emanschi.aniworldandroid.core.stats.WatchSessionRecorder
 import io.github.emanschi.aniworldandroid.core.AniworldException
 import io.github.emanschi.aniworldandroid.core.AniworldService
@@ -96,7 +101,7 @@ data class PlayerUiState(
         }
 }
 
-/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`, ohne Cast). */
+/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`), lokal oder auf einem Chromecast. */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     context: Context,
@@ -107,6 +112,7 @@ class PlayerViewModel(
     private val downloads: DownloadRepository,
     private val stats: StatsRepository,
     session: PlaybackSession,
+    castProxy: CastStreamProxy,
 ) : ViewModel() {
     val player: ExoPlayer = ExoPlayer.Builder(
         context.applicationContext,
@@ -167,6 +173,12 @@ class PlayerViewModel(
     /** Nach einem Decoder-Fehler einmal mit Software-Decoder neu versuchen (z. B. fehlerhafte Hardware-Decoder). */
     @Volatile private var preferSoftwareDecoder = false
 
+    /** Chromecast-Sitzung; solange sie läuft, pausiert der lokale Player und die Bedienung geht an den Fernseher. */
+    val cast = CastController(context.applicationContext, castProxy)
+    /** Was zuletzt geladen wurde, um es an den Fernseher zu schicken. */
+    private var castSource: CastSource? = null
+    private val casting get() = cast.isActive
+
     private val episode get() = _state.value.episode
     private val series get() = _state.value.series
 
@@ -198,6 +210,9 @@ class PlayerViewModel(
             }
         })
         recorder.onStreakExtended = { days -> celebrateStreak(days) }
+        cast.onStatus = { _ -> castStatusChanged() }
+        cast.onFinished = { onEnded() }
+        cast.onEnded = { last -> castDidEnd(last) }
         beginLoad(session.startAt, session.language, emptySet())
         noteSeriesMeta()
         viewModelScope.launch {
@@ -310,9 +325,12 @@ class PlayerViewModel(
             )
         }
         recorder.prepare(WatchSessionRecorder.Context(series, episode, language, stream.hoster, offline = false))
+        castSource = CastSource(stream.url, stream.headers, cached = false)
         player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
-        player.playWhenReady = true
+        // Beim Casten läuft die Folge auf dem Fernseher; lokal bleibt sie nur bereit.
+        player.playWhenReady = !casting
+        if (casting) sendToCast(start)
     }
 
     private fun attachOffline(request: DownloadRequest, language: StreamLanguage?, start: Double) {
@@ -331,9 +349,11 @@ class PlayerViewModel(
             )
         }
         recorder.prepare(WatchSessionRecorder.Context(series, episode, language, OFFLINE_HOSTER, offline = true))
+        castSource = CastSource(request.uri.toString(), emptyMap(), cached = true)
         player.setMediaSource(DefaultMediaSourceFactory(downloads.offlineDataSourceFactory).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = !casting
+        if (casting) sendToCast(start)
     }
 
     private fun onReady() {
@@ -377,9 +397,18 @@ class PlayerViewModel(
 
     // Fortschritt
 
-    private fun currentSeconds(): Double = (player.currentPosition.coerceAtLeast(0) / 1000.0)
+    private fun currentSeconds(): Double =
+        if (casting) cast.state.value.position else player.currentPosition.coerceAtLeast(0) / 1000.0
+
+    /** Länge der Folge in Sekunden (beim Casten vom Fernseher), 0 wenn unbekannt. */
+    private fun durationSeconds(): Double {
+        if (casting) return cast.state.value.duration ?: _state.value.duration
+        val d = player.duration
+        return if (d != C.TIME_UNSET && d > 0) d / 1000.0 else 0.0
+    }
 
     private fun tick() {
+        if (casting) return castTick()
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: 0.0
         recorder.tick(
             Instant.now(), currentSeconds(), dur,
@@ -402,9 +431,8 @@ class PlayerViewModel(
 
     fun saveProgress(atEnd: Boolean = false) {
         if (!readyForSaving) return
-        val d = player.duration
-        if (d == C.TIME_UNSET || d <= 0) return
-        val dur = d / 1000.0
+        val dur = durationSeconds()
+        if (dur <= 0) return
         val pos = if (atEnd) dur else currentSeconds()
         lastSave = System.currentTimeMillis()
         library.updateProgress(series, episode, _state.value.currentLanguage, minOf(pos, dur), dur)
@@ -462,6 +490,7 @@ class PlayerViewModel(
     // Bedienung
 
     fun togglePlayPause() {
+        if (casting) return cast.togglePlayPause()
         if (player.isPlaying) player.pause()
         else {
             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -474,14 +503,14 @@ class PlayerViewModel(
     fun seekTo(seconds: Double) {
         val d = _state.value.duration
         val target = if (d > 0) seconds.coerceIn(0.0, d) else maxOf(seconds, 0.0)
-        player.seekTo((target * 1000).toLong())
+        if (casting) cast.seek(target) else player.seekTo((target * 1000).toLong())
         _state.update { it.copy(position = target) }
     }
 
     fun beginScrubbing() {
         if (_state.value.isScrubbing) return
-        scrubWasPlaying = player.isPlaying
-        player.pause()
+        scrubWasPlaying = if (casting) false else player.isPlaying
+        if (!casting) player.pause()
         _state.update { it.copy(isScrubbing = true) }
     }
 
@@ -543,6 +572,10 @@ class PlayerViewModel(
         countdownJob = viewModelScope.launch {
             var remaining = settings.current.autoplayCountdown.coerceAtLeast(1)
             _state.update { it.copy(countdown = remaining, skipPill = null) }
+            if (casting) nextInfo?.first?.let { next ->
+                val title = next.title.trim().ifEmpty { next.code }
+                cast.sendNextUp(title, remaining)
+            }
             while (remaining > 0) {
                 delay(1000)
                 remaining -= 1
@@ -617,6 +650,7 @@ class PlayerViewModel(
                     if (_state.value.countdown == null) startCountdown()
                 } else {
                     recorder.noteSkipped(active.interval.endTime - pos)
+                    notifyCastSkip(active.interval.endTime, active.skipType.isEnding)
                     seekTo(active.interval.endTime)
                 }
             }
@@ -641,6 +675,7 @@ class PlayerViewModel(
         if (id == null) {
             fixedIntroSkipUsed = true
             recorder.noteSkipped(settings.current.introSkipSeconds.toDouble())
+            notifyCastSkip(currentSeconds() + settings.current.introSkipSeconds, ending = false)
             seekBy(settings.current.introSkipSeconds.toDouble())
             return
         }
@@ -654,6 +689,7 @@ class PlayerViewModel(
         }
         target?.let {
             recorder.noteSkipped(it - currentSeconds())
+            notifyCastSkip(it, pill.isEnding)
             seekTo(it)
         }
     }
@@ -710,7 +746,67 @@ class PlayerViewModel(
         _state.update { it.copy(streakCelebration = null) }
     }
 
+    // Casten
+
+    fun startCasting(device: CastDiscovery.Device) {
+        val source = castSource ?: return
+        val start = currentSeconds()
+        player.pause()
+        cast.begin(device, source, series.title, castSubtitle(), series.coverUrl, start, settings.current.castReceiverAppId)
+    }
+
+    fun stopCasting() = cast.stop()
+
+    private fun castSubtitle(): String {
+        val ep = episode
+        return listOf(ep.code, ep.title.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
+    private fun sendToCast(start: Double) {
+        val source = castSource ?: return
+        cast.load(source, series.title, castSubtitle(), series.coverUrl, start)
+    }
+
+    private fun castStatusChanged() {
+        val c = cast.state.value
+        val durationAppeared = _state.value.duration <= 0 && (c.duration ?: 0.0) > 0
+        _state.update {
+            it.copy(
+                position = if (it.isScrubbing) it.position else c.position,
+                duration = c.duration ?: it.duration,
+                isPlaying = !c.isPaused && !c.isBuffering,
+                isBuffering = c.isBuffering,
+            )
+        }
+        if (durationAppeared) recomputeSkipTimes()
+    }
+
+    /** Fortschritt beim Casten, alle 500 ms (Gegenstück zu `tick(fromCast: true)`). */
+    private fun castTick() {
+        val c = cast.state.value
+        val playing = c.phase == CastUiState.Phase.Active && !c.isPaused && !c.isBuffering
+        recorder.tick(Instant.now(), c.position, durationSeconds(), isPlaying = readyForSaving && playing && !_state.value.isScrubbing, rate = 1.0)
+        if (_state.value.isScrubbing) return
+        castStatusChanged()
+        updateSkips(c.position)
+        val now = System.currentTimeMillis()
+        if (playing && now - lastSave > 10_000) saveProgress()
+    }
+
+    private fun notifyCastSkip(target: Double, ending: Boolean) {
+        if (casting) cast.sendSkip(target, if (ending) "Outro übersprungen" else "Intro übersprungen")
+    }
+
+    /** Casten beendet: lokal (pausiert) dort weitermachen, wo der Fernseher war. */
+    private fun castDidEnd(last: Double) {
+        if (last > 0) player.seekTo((last * 1000).toLong())
+        player.pause()
+        _state.update { it.copy(position = if (last > 0) last else it.position, isPlaying = false, isBuffering = false) }
+        saveProgress()
+    }
+
     override fun onCleared() {
+        cast.shutdown()
         recorder.clear()
         stats.flush()
         saveProgress()

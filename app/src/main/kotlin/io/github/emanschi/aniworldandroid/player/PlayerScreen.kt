@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,7 +93,7 @@ import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private enum class Sheet { Options, Episodes }
+private enum class Sheet { Options, Episodes, Cast }
 
 /** Kurze Rückmeldung zu Doppeltippen oder Wischen. */
 private sealed interface GestureFeedback {
@@ -105,6 +107,7 @@ private sealed interface GestureFeedback {
 @Composable
 fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val cast by vm.cast.state.collectAsStateWithLifecycle()
     var controlsVisible by remember { mutableStateOf(true) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
@@ -125,7 +128,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     }
     // Bedienelemente blenden sich beim Abspielen nach ein paar Sekunden aus.
     LaunchedEffect(controlsVisible, state.isPlaying, state.isScrubbing, sheet, interaction, editorOpen) {
-        if (controlsVisible && state.isPlaying && !state.isScrubbing && sheet == null && !editorOpen) {
+        if (controlsVisible && state.isPlaying && !state.isScrubbing && sheet == null && !editorOpen && !cast.isActive) {
             delay(3500)
             controlsVisible = false
         }
@@ -147,6 +150,8 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
             },
             modifier = Modifier.fillMaxSize(),
         )
+        // Beim Casten statt des (pausierten) Videos: wo die Folge läuft, Lautstärke, Beenden.
+        if (cast.isActive && !inPip) CastBackdrop(vm, state)
         if (inPip) return@Box
         // Tippen blendet die Bedienelemente ein/aus, Doppeltippen spult ±10 s, Wischen links/rechts
         // ändert Helligkeit bzw. Lautstärke.
@@ -175,6 +180,8 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                             moved = 0f
                             start = if (left) {
                                 activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                            } else if (vm.cast.isActive) {
+                                (vm.cast.state.value.volume ?: 0.5).toFloat()
                             } else {
                                 audio.getStreamVolume(AudioManager.STREAM_MUSIC) / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1).toFloat()
                             }
@@ -186,6 +193,10 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                             if (left) {
                                 activity?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = level.coerceAtLeast(0.01f) } }
                                 feedback = GestureFeedback.Brightness(level)
+                            } else if (vm.cast.isActive) {
+                                // Beim Casten regelt das Wischen die Lautstärke des Fernsehers.
+                                vm.cast.setVolume(level.toDouble())
+                                feedback = GestureFeedback.Volume(level)
                             } else {
                                 val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0)
@@ -208,7 +219,11 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent, Color.Black.copy(alpha = 0.75f))))
                     .windowInsetsPadding(WindowInsets.navigationBars),
             ) {
-                TopBar(state, onClose, onOptions = { sheet = Sheet.Options; touch() }, modifier = Modifier.align(Alignment.TopCenter))
+                TopBar(
+                    state, onClose, onOptions = { sheet = Sheet.Options; touch() },
+                    casting = cast.isActive, onCast = { sheet = Sheet.Cast; touch() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
                 when {
                     state.error != null -> ErrorView(
                         state.error!!, vm::retry, vm::tryOtherHoster, Modifier.align(Alignment.Center),
@@ -262,6 +277,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
         ) {
             IntroEditorPanel(vm, state, onClose = { editorOpen = false })
         }
+        CastMessages(vm, Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
         if (loginOpen) {
             LoginScreen(onClose = { loginOpen = false }, onSignedIn = { loginOpen = false; vm.retry() })
         }
@@ -270,12 +286,13 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     when (sheet) {
         Sheet.Options -> OptionsSheet(state, vm) { sheet = null }
         Sheet.Episodes -> EpisodesSheet(state, onPick = { vm.playEpisode(it); sheet = null }) { sheet = null }
+        Sheet.Cast -> CastDevicesSheet(vm) { sheet = null }
         null -> Unit
     }
 }
 
 @Composable
-private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> Unit, modifier: Modifier) {
+private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> Unit, casting: Boolean, onCast: () -> Unit, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundIcon(Icons.Filled.Close, "Schließen", onClose)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -284,6 +301,8 @@ private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> U
             val sub = listOf(ep.code, ep.title.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
             Text(sub, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        RoundIcon(if (casting) Icons.Outlined.CastConnected else Icons.Outlined.Cast, "Auf Fernseher streamen", onCast)
+        Spacer(Modifier.width(10.dp))
         RoundIcon(Icons.Outlined.Settings, "Optionen", onOptions)
     }
 }

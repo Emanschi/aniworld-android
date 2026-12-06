@@ -41,7 +41,7 @@ class PlayerActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val c = container
-                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, c.stats, checkNotNull(c.playback.session.value))
+                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, c.stats, checkNotNull(c.playback.session.value), c.castProxy)
             }
         }
     }
@@ -71,7 +71,9 @@ class PlayerActivity : ComponentActivity() {
         // Beim Abspielen wechselt der Player beim Verlassen der App automatisch in Bild im Bild.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.state.map { it.isPlaying }.distinctUntilChanged().collect { updatePipParams(it) }
+                // Beim Casten läuft die Folge auf dem Fernseher: kein Bild im Bild.
+                kotlinx.coroutines.flow.combine(vm.state, vm.cast.state) { s, c -> s.isPlaying && !c.isActive }
+                    .distinctUntilChanged().collect { updatePipParams(it) }
             }
         }
     }

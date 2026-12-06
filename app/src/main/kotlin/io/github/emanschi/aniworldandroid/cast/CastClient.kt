@@ -336,9 +336,9 @@ class CastClient(val device: CastDiscovery.Device, appIdSetting: String) {
         val out = output ?: return
         val data = frame(namespace, destination, payload)
         writer.execute {
-            if (output !== out) return@execute
+            // Auch nach disconnect() noch senden, damit STOP/CLOSE vor dem Schließen ankommen.
             runCatching { out.write(data); out.flush() }
-                .onFailure { scope.launch { if (output === out) fail("Verbindung unterbrochen") } }
+                .onFailure { if (output === out) scope.launch { if (output === out) fail("Verbindung unterbrochen") } }
         }
     }
 
