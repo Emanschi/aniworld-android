@@ -51,7 +51,7 @@ object LicenseCatalog {
         ),
         LicenseItem("Coil", "Cover laden und zwischenspeichern", "Copyright © Coil Contributors", APACHE, "https://coil-kt.github.io/coil/", "Apache-2.0"),
         LicenseItem(
-            "AndroidX Media3 (ExoPlayer)", "Video-Wiedergabe (HLS), Player-Oberfläche",
+            "AndroidX Media3 (ExoPlayer)", "Video-Wiedergabe (HLS), Player-Oberfläche, Medien-Benachrichtigung",
             AOSP, APACHE, "https://developer.android.com/media/media3", "Apache-2.0",
         ),
     )

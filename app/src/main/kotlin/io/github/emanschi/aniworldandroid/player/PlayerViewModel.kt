@@ -5,7 +5,13 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.Uri
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaSession
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -22,7 +28,10 @@ import io.github.emanschi.aniworldandroid.core.EpisodeRef
 import io.github.emanschi.aniworldandroid.core.HosterLink
 import io.github.emanschi.aniworldandroid.core.ResolvedStream
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
+import io.github.emanschi.aniworldandroid.core.SkipTime
 import io.github.emanschi.aniworldandroid.core.StreamLanguage
+import io.github.emanschi.aniworldandroid.core.library.CustomSkip
+import io.github.emanschi.aniworldandroid.core.player.SkipLogic
 import io.github.emanschi.aniworldandroid.data.LibraryRepository
 import io.github.emanschi.aniworldandroid.data.SettingsRepository
 import io.github.emanschi.aniworldandroid.ui.components.ErrorInfo
@@ -34,6 +43,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** Ein Sprung-Knopf; `segmentId == null` ist der feste Intro-Sprung um die eingestellten Sekunden. */
+data class SkipPill(val title: String, val segmentId: String?, val isEnding: Boolean)
 
 /** Was der Player-Bildschirm anzeigt. */
 data class PlayerUiState(
@@ -56,6 +69,17 @@ data class PlayerUiState(
     val currentLanguage: StreamLanguage? = null,
     val currentHoster: String? = null,
     val hasNext: Boolean = false,
+    /** Sprung-Knopf („Intro überspringen“), auch bei ausgeblendeter Bedienung sichtbar. */
+    val skipPill: SkipPill? = null,
+    /** Eigene Zeiten für diese Folge bzw. Staffel. */
+    val customSkip: CustomSkip? = null,
+    /** Ein Intro (eigenes oder mitgeliefertes) ist bekannt. */
+    val hasKnownIntro: Boolean = false,
+    /** Karte „Kein Intro hinterlegt“. */
+    val introPromptVisible: Boolean = false,
+    /** Countdown bis zur nächsten Folge in Sekunden. */
+    val countdown: Int? = null,
+    val nextEpisode: EpisodeRef? = null,
 ) {
     val hasPrevious: Boolean
         get() {
@@ -86,7 +110,21 @@ class PlayerViewModel(
     )
         .setSeekBackIncrementMs(10_000)
         .setSeekForwardIncrementMs(10_000)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true)
         .build()
+
+    /** Für Benachrichtigung, Sperrbildschirm und Bild im Bild. */
+    private val mediaSession: MediaSession = MediaSession.Builder(context.applicationContext, player)
+        .setSessionActivity(
+            PendingIntent.getActivity(
+                context.applicationContext, 0,
+                Intent(context.applicationContext, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        .build()
+        .also { PlaybackService.attach(context.applicationContext, it) }
 
     private val _state = MutableStateFlow(PlayerUiState(session.series, session.episode, session.seasonEpisodes, currentLanguage = session.language))
     val state = _state.asStateFlow()
@@ -102,6 +140,16 @@ class PlayerViewModel(
     private var nextInfo: Pair<EpisodeRef, List<EpisodeRef>>? = null
     private var scrubWasPlaying = false
     private var lastSave = 0L
+    private var countdownJob: Job? = null
+    private var skipJob: Job? = null
+    private var databaseSkipTimes: List<SkipTime> = emptyList()
+    private var skipTimes: List<SkipTime> = emptyList()
+    private var skipLookupDone = false
+    private var introPromptHandledFor: String? = null
+    private val autoSkippedIds = mutableSetOf<String>()
+    private val skippedSegmentIds = mutableSetOf<String>()
+    private var fixedIntroSkipUsed = false
+    private var activeSegment: SkipTime? = null
 
     /** Nach einem Decoder-Fehler einmal mit Software-Decoder neu versuchen (z. B. fehlerhafte Hardware-Decoder). */
     @Volatile private var preferSoftwareDecoder = false
@@ -153,7 +201,14 @@ class PlayerViewModel(
         val gen = generation
         player.pause()
         readyForSaving = false
-        _state.update { it.copy(loading = "Lade Hoster…", error = null, isBuffering = false) }
+        cancelCountdown()
+        skipJob?.cancel()
+        databaseSkipTimes = emptyList()
+        skipLookupDone = false
+        autoSkippedIds.clear()
+        activeSegment = null
+        recomputeSkipTimes()
+        _state.update { it.copy(loading = "Lade Hoster…", error = null, isBuffering = false, introPromptVisible = false) }
         loadJob = viewModelScope.launch { runLoad(gen, startAt, language, excluding) }
     }
 
@@ -181,6 +236,7 @@ class PlayerViewModel(
             }
             val stream = service.resolveStream(hosters, chosen, prefs, s.verifyStreams, excluding)
             if (gen != generation) return
+            loadSkipTimes(gen)
             attach(stream, stream.language ?: chosen, startAt ?: savedStartPosition())
         } catch (e: CancellationException) {
             throw e
@@ -205,6 +261,7 @@ class PlayerViewModel(
         val item = MediaItem.Builder()
             .setUri(stream.url)
             .apply { if (stream.url.contains(".m3u8", ignoreCase = true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+            .setMediaMetadata(mediaMetadata())
             .build()
         pendingStart = start
         _state.update {
@@ -227,6 +284,8 @@ class PlayerViewModel(
         readyForSaving = true
         val d = player.duration
         _state.update { it.copy(loading = null, duration = if (d != C.TIME_UNSET && d > 0) d / 1000.0 else 0.0) }
+        recomputeSkipTimes()
+        evaluateIntroPrompt()
         val key = episode.id
         viewModelScope.launch { prepareNext(key) }
     }
@@ -235,6 +294,12 @@ class PlayerViewModel(
         val d = _state.value.duration
         if (d > 0) _state.update { it.copy(position = d) }
         saveProgress(atEnd = true)
+        if (!settings.current.autoplayNext) return
+        val gen = generation
+        viewModelScope.launch {
+            if (nextInfo == null) prepareNext(episode.id)
+            if (gen == generation && nextInfo != null && _state.value.countdown == null) startCountdown()
+        }
     }
 
     private fun onPlaybackFailure(message: String?) {
@@ -266,6 +331,7 @@ class PlayerViewModel(
                 buffered = player.bufferedPosition / 1000.0,
             )
         }
+        updateSkips(_state.value.position)
         val now = System.currentTimeMillis()
         if (player.isPlaying && now - lastSave > 10_000) saveProgress()
     }
@@ -296,7 +362,7 @@ class PlayerViewModel(
         val result = coordinator.nextEpisode(episode, series, episodes)
         if (key != episode.id) return
         nextInfo = result
-        _state.update { it.copy(hasNext = result != null) }
+        _state.update { it.copy(hasNext = result != null, nextEpisode = result?.first) }
     }
 
     fun playNext() {
@@ -320,9 +386,11 @@ class PlayerViewModel(
     private fun switchEpisode(next: EpisodeRef, episodes: List<EpisodeRef>, startAt: Double?) {
         saveProgress()
         nextInfo = null
+        skippedSegmentIds.clear()
+        fixedIntroSkipUsed = false
         triedHosters.clear()
         autoFallbackUsed = false
-        _state.update { it.copy(episode = next, seasonEpisodes = episodes, hasNext = false, position = 0.0, duration = 0.0) }
+        _state.update { it.copy(episode = next, seasonEpisodes = episodes, hasNext = false, nextEpisode = null, position = 0.0, duration = 0.0) }
         coordinator.updateEpisode(next, episodes)
         beginLoad(startAt, _state.value.currentLanguage, emptySet())
     }
@@ -404,9 +472,166 @@ class PlayerViewModel(
         beginLoad(resumePosition(), _state.value.currentLanguage, triedHosters.toSet())
     }
 
+    // Autoplay
+
+    private fun startCountdown() {
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            var remaining = settings.current.autoplayCountdown.coerceAtLeast(1)
+            _state.update { it.copy(countdown = remaining, skipPill = null) }
+            while (remaining > 0) {
+                delay(1000)
+                remaining -= 1
+                _state.update { it.copy(countdown = remaining) }
+            }
+            _state.update { it.copy(countdown = null) }
+            playNext()
+        }
+    }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        _state.update { it.copy(countdown = null) }
+    }
+
+    fun playNextNow() {
+        cancelCountdown()
+        playNext()
+    }
+
+    // Intro & Outro
+
+    private fun loadSkipTimes(gen: Int) {
+        val s = series
+        val e = episode
+        skipJob = viewModelScope.launch {
+            val times = runCatching { service.skipTimes(s.title, s.slug, e.season, e.number) }.getOrDefault(emptyList())
+            if (gen != generation) return@launch
+            databaseSkipTimes = times
+            skipLookupDone = true
+            recomputeSkipTimes()
+            evaluateIntroPrompt()
+        }
+    }
+
+    private fun recomputeSkipTimes() {
+        val custom = library.customSkip(series.slug, episode.season, episode.number)
+        skipTimes = SkipLogic.merge(databaseSkipTimes, custom, _state.value.duration)
+        val known = settings.current.enableSkipDetection && skipTimes.any { it.skipType.isOpening }
+        _state.update { it.copy(customSkip = custom, hasKnownIntro = known) }
+    }
+
+    private fun evaluateIntroPrompt() {
+        val s = settings.current
+        if (!skipLookupDone || !readyForSaving || introPromptHandledFor == episode.id || !s.enableSkipDetection ||
+            library.isSkipPromptMuted(series.slug) || _state.value.hasKnownIntro || _state.value.position >= 300
+        ) return
+        introPromptHandledFor = episode.id
+        _state.update { it.copy(introPromptVisible = true) }
+    }
+
+    fun dismissIntroPrompt() = _state.update { it.copy(introPromptVisible = false) }
+
+    fun muteIntroPromptForSeries() {
+        library.muteSkipPrompt(series.slug)
+        dismissIntroPrompt()
+    }
+
+    private fun updateSkips(pos: Double) {
+        val s = settings.current
+        var active = if (s.enableSkipDetection) SkipLogic.active(skipTimes, pos) else null
+        if (active != null && active.skipId in skippedSegmentIds) active = null
+        activeSegment = active
+        if (active != null) {
+            val wantsNextOnOutro = active.skipType.isEnding && s.autoNextOnOutro && s.autoplayNext && _state.value.hasNext
+            val shouldAuto = (active.skipType.isOpening && s.autoSkipIntro) || (active.skipType.isEnding && s.autoSkipEnding) || wantsNextOnOutro
+            if (shouldAuto && active.skipId !in autoSkippedIds) {
+                autoSkippedIds += active.skipId
+                skippedSegmentIds += active.skipId
+                activeSegment = null
+                if (wantsNextOnOutro) {
+                    if (_state.value.countdown == null) startCountdown()
+                } else {
+                    seekTo(active.interval.endTime)
+                }
+            }
+        }
+        val st = _state.value
+        val seg = activeSegment
+        val pill = when {
+            st.countdown != null -> null
+            seg != null -> SkipPill(seg.skipType.buttonTitle, seg.skipId, seg.skipType.isEnding)
+            !fixedIntroSkipUsed && !st.hasKnownIntro && pos < 240 && st.duration > s.introSkipSeconds + 120 ->
+                SkipPill("Intro überspringen", null, false)
+            else -> null
+        }
+        if (pill != st.skipPill) _state.update { it.copy(skipPill = pill) }
+    }
+
+    /** Vom Sprung-Knopf: aktiven Abschnitt überspringen bzw. festen Intro-Sprung. */
+    fun skipActiveOrIntro() {
+        val pill = _state.value.skipPill ?: return
+        _state.update { it.copy(skipPill = null) }
+        val id = pill.segmentId
+        if (id == null) {
+            fixedIntroSkipUsed = true
+            seekBy(settings.current.introSkipSeconds.toDouble())
+            return
+        }
+        skippedSegmentIds += id
+        autoSkippedIds += id
+        val target = activeSegment?.takeIf { it.skipId == id }?.interval?.endTime
+        activeSegment = null
+        if (pill.isEnding && settings.current.autoplayNext && _state.value.hasNext) {
+            if (_state.value.countdown == null) startCountdown()
+            return
+        }
+        target?.let { seekTo(it) }
+    }
+
+    /** Werte für den Editor: eigene Zeiten, sonst die mitgelieferten. */
+    fun editorDefaults(): List<Double?> {
+        _state.value.customSkip?.let { return listOf(it.introStart, it.introEnd, it.outroStart, it.outroEnd) }
+        val op = skipTimes.firstOrNull { it.skipType.isOpening }
+        val ed = skipTimes.firstOrNull { it.skipType.isEnding }
+        return listOf(op?.interval?.startTime, op?.interval?.endTime, ed?.interval?.startTime, ed?.interval?.endTime)
+    }
+
+    fun saveCustomSkip(wholeSeason: Boolean, introStart: Double?, introEnd: Double?, outroStart: Double?, outroEnd: Double?) {
+        if (wholeSeason) library.removeCustomSkip(CustomSkip.key(series.slug, episode.season, episode.number))
+        library.setCustomSkip(
+            CustomSkip(series.slug, episode.season, if (wholeSeason) null else episode.number, introStart, introEnd, outroStart, outroEnd, Instant.now()),
+        )
+        autoSkippedIds += SkipLogic.CUSTOM_INTRO_ID
+        autoSkippedIds += SkipLogic.CUSTOM_OUTRO_ID
+        introPromptHandledFor = episode.id
+        _state.update { it.copy(introPromptVisible = false) }
+        recomputeSkipTimes()
+    }
+
+    fun deleteCustomSkip() {
+        val current = _state.value.customSkip ?: return
+        library.removeCustomSkip(current.key)
+        recomputeSkipTimes()
+    }
+
+    fun currentPosition(): Double = currentSeconds()
+
+    private fun mediaMetadata(): MediaMetadata {
+        val s = _state.value
+        val title = s.episode.title.trim()
+        return MediaMetadata.Builder()
+            .setTitle(if (title.isEmpty()) s.episode.code else "${s.episode.code} · $title")
+            .setArtist(s.series.title)
+            .setArtworkUri(s.series.coverUrl?.let(Uri::parse))
+            .build()
+    }
+
     override fun onCleared() {
         saveProgress()
         library.flush()
+        PlaybackService.detach(mediaSession)
+        mediaSession.release()
         player.release()
     }
 
