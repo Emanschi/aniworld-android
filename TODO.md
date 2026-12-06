@@ -45,7 +45,8 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 - [x] **1.9** Extraktor Vidmoly. Die iOS-App hat derzeit nur VOE und Vidmoly; ein weiterer Hoster ist ein neuer Eintrag in der `ExtractorRegistry`.
 - [x] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung) und `AniworldClient` als echte
   Umsetzung von `AniworldService` (inkl. Genre-Paging mit Zwischenspeicher).
-- [ ] **1.11** Statistik-Logik (WatchStats) mit Tests.
+- [x] **1.11** Statistik-Logik (WatchStats, Tages-Serie, Zusammenführen mehrerer Geräte, JSON im
+  iOS-Format) mit Tests.
 
 ## Phase 2 – Grundfunktionen der App
 
