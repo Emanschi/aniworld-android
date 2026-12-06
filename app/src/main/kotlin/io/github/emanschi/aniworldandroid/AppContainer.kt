@@ -6,6 +6,7 @@ import io.github.emanschi.aniworldandroid.core.AniworldService
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.data.LibraryRepository
 import io.github.emanschi.aniworldandroid.data.SettingsRepository
+import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
 
 /**
  * Gemeinsame Objekte der App (Gegenstück zu `AppEnvironment` unter iOS). Screens bekommen sie über
@@ -17,6 +18,7 @@ class AppContainer(context: Context) {
     val service: AniworldService = AniworldClient(genreCacheDirectory = appContext.cacheDir.resolve("genres"))
     val library = LibraryRepository(appContext.filesDir.resolve("library.json"))
     val settings = SettingsRepository(appContext.getSharedPreferences("settings", Context.MODE_PRIVATE))
+    val playback = PlaybackCoordinator(appContext, service, library)
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
     fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)

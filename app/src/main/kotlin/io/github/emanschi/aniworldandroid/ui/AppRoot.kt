@@ -1,7 +1,6 @@
 package io.github.emanschi.aniworldandroid.ui
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -123,8 +122,7 @@ fun AppRoot(container: AppContainer) {
                     composable(Tab.Home.route) {
                         HomeScreen(
                             onOpenSeries = openSeries,
-                            // Bis der Player steht (2.6), führt „Weiterschauen“ zur Serienseite.
-                            onResume = { openSeries(it.series) },
+                            onResume = container.playback::resume,
                             onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
                         )
                     }
@@ -169,9 +167,8 @@ fun AppRoot(container: AppContainer) {
                             series = remember(entry) { Routes.seriesFrom(entry) },
                             onBack = { nav.popBackStack() },
                             onOpenGenre = { nav.navigate(Routes.genre(it.slug, it.name)) },
-                            // Der Player kommt mit 2.6.
-                            onPlay = { _, _, _, _ -> Toast.makeText(context, "Der Player folgt in Kürze.", Toast.LENGTH_SHORT).show() },
-                            onResume = { Toast.makeText(context, "Der Player folgt in Kürze.", Toast.LENGTH_SHORT).show() },
+                            onPlay = { s, ep, eps, fromStart -> container.playback.play(s, ep, eps, fromStart = fromStart) },
+                            onResume = container.playback::resume,
                         )
                     }
                 }
