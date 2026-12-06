@@ -58,6 +58,10 @@ object LicenseCatalog {
             "AndroidX WorkManager", "Hintergrund-Prüfung auf neue Folgen und Updates, Streak-Erinnerungen",
             AOSP, APACHE, "https://developer.android.com/jetpack/androidx/releases/work", "Apache-2.0",
         ),
+        LicenseItem(
+            "Guava", "Hilfsbibliothek von Media3 und WorkManager (als Abhängigkeit eingebunden)",
+            "Copyright © The Guava Authors", APACHE, "https://github.com/google/guava", "Apache-2.0",
+        ),
     )
 
     fun text(context: Context, item: LicenseItem): String? =
