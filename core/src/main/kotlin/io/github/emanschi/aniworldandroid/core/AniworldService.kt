@@ -2,7 +2,7 @@ package io.github.emanschi.aniworldandroid.core
 
 /**
  * Alles, was die App von aniworld.to braucht (Gegenstück zu `AniworldService.swift`).
- * Die echte Umsetzung folgt mit dem HTTP-Client; die App bekommt zusätzlich eine Attrappe für Vorschauen.
+ * Echte Umsetzung: [AniworldClient]; die App bekommt zusätzlich eine Attrappe für Vorschauen.
  */
 interface AniworldService {
     /** `POST /ajax/search`: nur Serien, ohne Duplikate, Titeltreffer zuerst. */
