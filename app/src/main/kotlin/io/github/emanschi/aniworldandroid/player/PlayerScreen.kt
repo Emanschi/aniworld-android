@@ -85,6 +85,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
 import io.github.emanschi.aniworldandroid.ui.Format
+import io.github.emanschi.aniworldandroid.ui.LocalAppContainer
+import io.github.emanschi.aniworldandroid.ui.settings.LoginScreen
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -108,10 +110,12 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     var editorOpen by remember { mutableStateOf(false) }
     var interaction by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<GestureFeedback?>(null) }
+    var loginOpen by remember { mutableStateOf(false) }
+    val signedIn by LocalAppContainer.current.auth.isSignedIn.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? Activity
     val audio = remember { context.getSystemService(AudioManager::class.java) }
-    BackHandler { if (editorOpen) editorOpen = false else onClose() }
+    BackHandler { if (loginOpen) loginOpen = false else if (editorOpen) editorOpen = false else onClose() }
 
     LaunchedEffect(feedback) {
         if (feedback != null) {
@@ -206,7 +210,10 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
             ) {
                 TopBar(state, onClose, onOptions = { sheet = Sheet.Options; touch() }, modifier = Modifier.align(Alignment.TopCenter))
                 when {
-                    state.error != null -> ErrorView(state.error!!, vm::retry, vm::tryOtherHoster, Modifier.align(Alignment.Center))
+                    state.error != null -> ErrorView(
+                        state.error!!, vm::retry, vm::tryOtherHoster, Modifier.align(Alignment.Center),
+                        onLogin = if (state.verificationRequired && !signedIn) ({ loginOpen = true }) else null,
+                    )
                     state.loading != null -> LoadingView(state.loading!!, Modifier.align(Alignment.Center))
                     else -> CenterControls(state, vm, ::touch, Modifier.align(Alignment.Center))
                 }
@@ -248,6 +255,9 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             IntroEditorPanel(vm, state, onClose = { editorOpen = false })
+        }
+        if (loginOpen) {
+            LoginScreen(onClose = { loginOpen = false }, onSignedIn = { loginOpen = false; vm.retry() })
         }
     }
 
@@ -384,10 +394,11 @@ private fun LoadingView(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () -> Unit, modifier: Modifier) {
+private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () -> Unit, modifier: Modifier, onLogin: (() -> Unit)? = null) {
     Column(modifier.padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(message, color = Color.White, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (onLogin != null) TextButton(onClick = onLogin) { Text("Mit AniWorld-Konto anmelden", color = AniworldColors.Accent) }
             TextButton(onClick = onRetry) { Text("Erneut versuchen", color = AniworldColors.Accent) }
             TextButton(onClick = onOtherHoster) { Text("Anderen Hoster", color = AniworldColors.Accent) }
         }

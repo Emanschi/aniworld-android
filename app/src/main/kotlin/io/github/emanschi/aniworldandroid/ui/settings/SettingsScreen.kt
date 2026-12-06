@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,7 +63,7 @@ internal fun <T> List<T>.moved(index: Int, by: Int): List<T> {
 }
 
 @Composable
-fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, versionName: String) {
+fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, onOpenLogin: () -> Unit, versionName: String) {
     val vm = appViewModel { SettingsViewModel(it.settings, it.library) }
     val s by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -71,6 +73,32 @@ fun SettingsScreen(onOpenLicenses: () -> Unit, onOpenCustomSkips: () -> Unit, ve
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         LargeTitle("Einstellungen")
+
+        val auth = io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.auth
+        val signedIn by auth.isSignedIn.collectAsStateWithLifecycle()
+        SettingsSection(
+            "AniWorld-Konto",
+            "Optional: Solange Streams bei dir ohne Anmeldung funktionieren, brauchst du kein Konto. Verlangt aniworld.to " +
+                "eine Sicherheitsprüfung, lassen sich Streams mit einem kostenlosen Konto direkt ohne Prüfung abrufen.",
+        ) {
+            SettingsRow(
+                "Status",
+                icon = Icons.Outlined.AccountCircle,
+                trailing = {
+                    Text(
+                        if (signedIn) "Angemeldet" else "Nicht angemeldet",
+                        color = if (signedIn) AniworldColors.Success else AniworldColors.TextSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+            )
+            RowDivider()
+            if (signedIn) {
+                SettingsRow("Abmelden", color = AniworldColors.AccentPink, onClick = auth::signOut)
+            } else {
+                SettingsRow("Bei aniworld.to anmelden", color = AniworldColors.Accent, chevron = true, onClick = onOpenLogin)
+            }
+        }
 
         SettingsSection("Sprachpriorität", "Mit den Pfeilen änderst du die Reihenfolge. Die oberste Sprache wird bevorzugt.") {
             s.languagePriority.forEachIndexed { i, lang ->

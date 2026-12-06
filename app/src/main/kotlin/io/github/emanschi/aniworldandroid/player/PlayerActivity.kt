@@ -16,7 +16,9 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import io.github.emanschi.aniworldandroid.ui.LocalAppContainer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -61,7 +63,9 @@ class PlayerActivity : ComponentActivity() {
         hideSystemBars()
         setContent {
             AniworldTheme {
-                PlayerScreen(vm, inPip = inPip.value, onClose = { finish() })
+                CompositionLocalProvider(LocalAppContainer provides container) {
+                    PlayerScreen(vm, inPip = inPip.value, onClose = { finish() })
+                }
             }
         }
         // Beim Abspielen wechselt der Player beim Verlassen der App automatisch in Bild im Bild.
