@@ -43,7 +43,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   (mit Zwischenspeicher) kommt mit dem Service in 1.10.
 - [x] **1.8** Extraktor VOE (JS-Sprung zum Spiegel-Server, Entschleierung des JSON-Blocks).
 - [x] **1.9** Extraktor Vidmoly. Die iOS-App hat derzeit nur VOE und Vidmoly; ein weiterer Hoster ist ein neuer Eintrag in der `ExtractorRegistry`.
-- [ ] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung) und `AniworldClient` als echte
+- [x] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung) und `AniworldClient` als echte
   Umsetzung von `AniworldService` (inkl. Genre-Paging mit Zwischenspeicher).
 - [ ] **1.11** Statistik-Logik (WatchStats) mit Tests.
 
