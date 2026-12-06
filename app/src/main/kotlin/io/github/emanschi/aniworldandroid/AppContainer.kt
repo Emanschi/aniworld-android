@@ -9,6 +9,7 @@ import io.github.emanschi.aniworldandroid.core.http.OkHttpTransport
 import io.github.emanschi.aniworldandroid.data.AuthStore
 import io.github.emanschi.aniworldandroid.data.LibraryRepository
 import io.github.emanschi.aniworldandroid.data.SettingsRepository
+import io.github.emanschi.aniworldandroid.download.DownloadRepository
 import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
 import io.github.emanschi.aniworldandroid.update.UpdateManager
 
@@ -34,6 +35,7 @@ class AppContainer(context: Context) {
     )
     val settings = SettingsRepository(appContext.getSharedPreferences("settings", Context.MODE_PRIVATE))
     val playback = PlaybackCoordinator(appContext, service, library)
+    val downloads = DownloadRepository(appContext, service, settings, library)
 
     /** Ein nachgeladenes Cover; die Bibliothek übernimmt es für Favoriten und Verlauf. */
     fun onCoverRefreshed(series: SeriesSummary) = library.refreshCover(series)

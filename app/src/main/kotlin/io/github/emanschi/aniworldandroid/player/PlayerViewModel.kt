@@ -22,6 +22,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.offline.DownloadRequest
+import io.github.emanschi.aniworldandroid.download.DownloadRepository
 import io.github.emanschi.aniworldandroid.core.AniworldException
 import io.github.emanschi.aniworldandroid.core.AniworldService
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
@@ -90,7 +92,7 @@ data class PlayerUiState(
         }
 }
 
-/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`, ohne Cast/Downloads/Statistik). */
+/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`, ohne Cast/Statistik). */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     context: Context,
@@ -98,6 +100,7 @@ class PlayerViewModel(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val coordinator: PlaybackCoordinator,
+    private val downloads: DownloadRepository,
     session: PlaybackSession,
 ) : ViewModel() {
     val player: ExoPlayer = ExoPlayer.Builder(
@@ -215,6 +218,15 @@ class PlayerViewModel(
     }
 
     private suspend fun runLoad(gen: Int, startAt: Double?, language: StreamLanguage?, excluding: Set<String>) {
+        // Heruntergeladene Folge: direkt aus dem Speicher, ohne Hoster.
+        val offline = downloads.completedRecord(episode.id)?.takeIf { OFFLINE_HOSTER !in excluding }
+        val offlineRequest = offline?.let { downloads.completedRequest(it.id) }
+        if (offline != null && offlineRequest != null && (language == null || offline.language == null || language == offline.language)) {
+            loadSkipTimes(gen)
+            if (gen != generation) return
+            attachOffline(offlineRequest, offline.language, startAt ?: savedStartPosition())
+            return
+        }
         try {
             if (hostersEpisodeId != episode.id || hosters.isEmpty()) {
                 hosters = emptyList()
@@ -279,6 +291,26 @@ class PlayerViewModel(
             )
         }
         player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(item), (start * 1000).toLong())
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    private fun attachOffline(request: DownloadRequest, language: StreamLanguage?, start: Double) {
+        val item = request.toMediaItem().buildUpon().setMediaMetadata(mediaMetadata()).build()
+        pendingStart = start
+        _state.update {
+            it.copy(
+                languages = listOfNotNull(language),
+                hosters = listOf(OFFLINE_HOSTER),
+                currentHoster = OFFLINE_HOSTER,
+                currentLanguage = language,
+                position = start,
+                duration = 0.0,
+                buffered = 0.0,
+                loading = "Starte Wiedergabe…",
+            )
+        }
+        player.setMediaSource(DefaultMediaSourceFactory(downloads.offlineDataSourceFactory).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
         player.playWhenReady = true
     }
@@ -633,6 +665,7 @@ class PlayerViewModel(
 
     override fun onCleared() {
         saveProgress()
+        downloads.deleteIfWatched(episode)
         library.flush()
         PlaybackService.detach(mediaSession)
         mediaSession.release()
@@ -641,5 +674,7 @@ class PlayerViewModel(
 
     companion object {
         val Rates = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        /** Hoster-Name für die Wiedergabe eines Downloads. */
+        const val OFFLINE_HOSTER = "Offline"
     }
 }

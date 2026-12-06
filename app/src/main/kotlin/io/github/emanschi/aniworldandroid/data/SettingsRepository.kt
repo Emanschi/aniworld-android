@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Einstellungen der App (Gegenstück zu `SettingsStore`; Downloads, Mitteilungen usw. kommen mit Phase 3). */
+/** Einstellungen der App (Gegenstück zu `SettingsStore`). */
 data class AppSettings(
     val languagePriority: List<StreamLanguage> = StreamPreferences.Default.languagePriority,
     val hosterPriority: List<String> = StreamPreferences.Default.hosterPriority,
@@ -25,6 +25,10 @@ data class AppSettings(
     val autoNextOnOutro: Boolean = false,
     /** Vor dem Abspielen prüfen, ob die Segmente laden (langsamer, zuverlässiger). */
     val verifyStreams: Boolean = true,
+    /** Downloads nur im WLAN (bzw. ohne getaktete Verbindung). */
+    val downloadOnlyOnWiFi: Boolean = true,
+    /** Heruntergeladene Folge löschen, sobald sie fast ganz gesehen und der Player geschlossen ist. */
+    val autoDeleteWatchedDownloads: Boolean = false,
 ) {
     val streamPreferences: StreamPreferences get() = StreamPreferences(languagePriority, hosterPriority)
 
@@ -64,6 +68,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             autoSkipEnding = prefs.getBoolean(K_AUTO_ENDING, d.autoSkipEnding),
             autoNextOnOutro = prefs.getBoolean(K_NEXT_ON_OUTRO, d.autoNextOnOutro),
             verifyStreams = prefs.getBoolean(K_VERIFY, d.verifyStreams),
+            downloadOnlyOnWiFi = prefs.getBoolean(K_WIFI_ONLY, d.downloadOnlyOnWiFi),
+            autoDeleteWatchedDownloads = prefs.getBoolean(K_AUTO_DELETE, d.autoDeleteWatchedDownloads),
         )
     }
 
@@ -79,6 +85,8 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             .putBoolean(K_AUTO_ENDING, s.autoSkipEnding)
             .putBoolean(K_NEXT_ON_OUTRO, s.autoNextOnOutro)
             .putBoolean(K_VERIFY, s.verifyStreams)
+            .putBoolean(K_WIFI_ONLY, s.downloadOnlyOnWiFi)
+            .putBoolean(K_AUTO_DELETE, s.autoDeleteWatchedDownloads)
             .apply()
     }
 
@@ -93,5 +101,7 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val K_AUTO_ENDING = "settings.autoSkipEnding"
         const val K_NEXT_ON_OUTRO = "settings.autoNextOnOutro"
         const val K_VERIFY = "settings.verifyStreams"
+        const val K_WIFI_ONLY = "settings.downloadOnlyOnWiFi"
+        const val K_AUTO_DELETE = "settings.autoDeleteWatchedDownloads"
     }
 }

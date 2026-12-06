@@ -1,5 +1,11 @@
 package io.github.emanschi.aniworldandroid.ui.series
 
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import io.github.emanschi.aniworldandroid.download.DownloadItem
+import io.github.emanschi.aniworldandroid.ui.downloads.DownloadPromptDialog
+import io.github.emanschi.aniworldandroid.ui.downloads.EpisodeDownloadButton
+import io.github.emanschi.aniworldandroid.ui.downloads.rememberDownloadStarter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -116,6 +122,10 @@ fun SeriesScreen(
     val library by vm.library.state.collectAsStateWithLifecycle()
     val settings by LocalAppContainer.current.settings.state.collectAsStateWithLifecycle()
     val summary = vm.summary()
+    val downloadItems by LocalAppContainer.current.downloads.items.collectAsStateWithLifecycle()
+    val downloadsById = remember(downloadItems) { downloadItems.associateBy { it.id } }
+    val startDownload = rememberDownloadStarter()
+    var downloadPrompt by remember { mutableStateOf<EpisodeRef?>(null) }
     var resetPrompt by remember { mutableStateOf<ResetScope?>(null) }
     var markAllFailed by remember { mutableStateOf(false) }
     val language = library.languages[series.slug] ?: settings.languagePriority.firstOrNull() ?: StreamLanguage.GermanDub
@@ -184,6 +194,9 @@ fun SeriesScreen(
                         episode = episode,
                         progress = library.progress(episode),
                         onPlay = { play(episode, false) },
+                        download = downloadsById[episode.id],
+                        onDownload = { startDownload(summary, listOf(episode), language) },
+                        onDownloadPrompt = { downloadPrompt = episode },
                         menu = { close ->
                             EpisodeMenu(episode, library, close,
                                 onToggleWatched = { w -> vm.library.setWatched(w, episode, summary) },
@@ -210,11 +223,21 @@ fun SeriesScreen(
                 onMarkSeason = { vm.library.markWatched(state.currentEpisodes.filterNot { it.isUpcoming }, summary) },
                 onMarkSeries = { vm.markSeriesWatched { markAllFailed = true } },
                 onReset = { resetPrompt = it },
+                downloads = downloadItems.filter { it.record.series.slug == series.slug },
+                onDownloadSeason = { unwatchedOnly ->
+                    val list = state.currentEpisodes.filter { !unwatchedOnly || library.progress(it)?.watched != true }
+                    startDownload(summary, list, language)
+                },
             )
             LanguageMenu(language) { vm.library.setPreferredLanguage(it, series.slug) }
         }
     }
 
+    downloadPrompt?.let { episode ->
+        val item = downloadsById[episode.id]
+        if (item == null) downloadPrompt = null
+        else DownloadPromptDialog(episode, item, onDismiss = { downloadPrompt = null })
+    }
     resetPrompt?.let { scope ->
         val title = when (scope) {
             is ResetScope.Season -> if (scope.number == 0) "Fortschritt aller Filme zurücksetzen?" else "Fortschritt von Staffel ${scope.number} zurücksetzen?"
@@ -392,8 +415,12 @@ private fun EpisodeRow(
     episode: EpisodeRef,
     progress: EpisodeProgress?,
     onPlay: () -> Unit,
+    download: DownloadItem?,
+    onDownload: () -> Unit,
+    onDownloadPrompt: () -> Unit,
     menu: @Composable (close: () -> Unit) -> Unit,
 ) {
+    val downloads = LocalAppContainer.current.downloads
     val watched = progress?.watched == true
     val fraction = if (watched) 0.0 else progress?.fraction ?: 0.0
     val title = episode.title.trim().ifEmpty { if (episode.season == 0) "Film ${episode.number}" else "Folge ${episode.number}" }
@@ -443,6 +470,7 @@ private fun EpisodeRow(
                 }
             }
             if (!episode.isUpcoming) {
+                EpisodeDownloadButton(download, onDownload = onDownload, onPrompt = onDownloadPrompt, onRetry = { downloads.retry(episode.id) })
                 Icon(
                     if (watched) Icons.Filled.CheckCircle else Icons.Filled.PlayCircle,
                     contentDescription = if (watched) "Gesehen" else null,
@@ -492,16 +520,24 @@ private fun SeriesMenu(
     onMarkSeason: () -> Unit,
     onMarkSeries: () -> Unit,
     onReset: (ResetScope) -> Unit,
+    downloads: List<DownloadItem>,
+    onDownloadSeason: (unwatchedOnly: Boolean) -> Unit,
 ) {
     val container = LocalAppContainer.current
     var open by remember { mutableStateOf(false) }
+    var confirmDeleteDownloads by remember { mutableStateOf(false) }
     val season = state.selectedSeason
+    val downloadIds = downloads.mapTo(HashSet()) { it.id }
+    val missing = state.currentEpisodes.filter { !it.isUpcoming && it.id !in downloadIds }
+    val canDownloadSeason = season != null && missing.isNotEmpty()
+    val canDownloadUnwatched = canDownloadSeason && missing.any { library.progress(it)?.watched == true } &&
+        missing.any { library.progress(it)?.watched != true }
     val released = state.currentEpisodes.filterNot { it.isUpcoming }
     val canMarkSeason = season != null && released.isNotEmpty() && !container.library.allWatched(released)
     val hasRegular = state.seasons.any { !it.isFilms }
     val seasonProgress = season != null && container.library.hasProgress(slug, season)
     val anyProgress = library.progress.isNotEmpty() && container.library.hasProgress(slug)
-    if (!canMarkSeason && !hasRegular && !seasonProgress && !anyProgress) return
+    if (!canMarkSeason && !hasRegular && !seasonProgress && !anyProgress && !canDownloadSeason && downloads.isEmpty()) return
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mehr", tint = Color.White) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = AniworldColors.SurfaceHigh) {
@@ -517,7 +553,27 @@ private fun SeriesMenu(
                 }
             }
             if (anyProgress) MenuItem("Gesamten Fortschritt zurücksetzen", Icons.Outlined.RestartAlt) { open = false; onReset(ResetScope.Series) }
+            if (canDownloadSeason) {
+                MenuItem(if (season == 0) "Alle Filme herunterladen" else "Staffel $season herunterladen", Icons.Outlined.Download) {
+                    open = false; onDownloadSeason(false)
+                }
+            }
+            if (canDownloadUnwatched) {
+                MenuItem("Ungesehene Folgen herunterladen", Icons.Outlined.Download) { open = false; onDownloadSeason(true) }
+            }
+            if (downloads.isNotEmpty()) {
+                MenuItem("Alle Downloads dieser Serie löschen", Icons.Outlined.Delete) { open = false; confirmDeleteDownloads = true }
+            }
         }
+    }
+    if (confirmDeleteDownloads) {
+        ConfirmDialog(
+            title = "Alle Downloads dieser Serie löschen?",
+            text = "Alle heruntergeladenen und wartenden Folgen dieser Serie werden von diesem Gerät gelöscht.",
+            confirm = "Alle Downloads löschen",
+            onConfirm = { container.downloads.delete(downloads.map { it.id }) },
+            onDismiss = { confirmDeleteDownloads = false },
+        )
     }
 }
 
