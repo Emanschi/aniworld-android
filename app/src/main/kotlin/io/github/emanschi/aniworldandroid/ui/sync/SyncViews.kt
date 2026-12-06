@@ -94,7 +94,8 @@ fun SyncSettingsSection(sync: SyncService) {
         "Synchronisierung",
         "Die Daten liegen im versteckten Unterordner „.aniworld-sync“ des gewählten Ordners, z. B. in Google Drive " +
             "oder Nextcloud. Wähle auf jedem Gerät denselben Ordner; Favoriten, Verlauf, Fortschritt, Sprachen, eigene " +
-            "Intro-Zeiten und Statistik werden dann automatisch abgeglichen, auch mit der iOS-App.",
+            "Intro-Zeiten und Statistik werden dann automatisch abgeglichen, auch mit der iOS-App. Lege den Ordner am besten vorher " +
+            "in der App des Speicherdienstes an.",
     ) {
         SettingsRow(
             "Status",
@@ -174,8 +175,8 @@ fun SyncOnboardingDialog(sync: SyncService) {
                         "zwischen deinen Geräten abgeglichen werden – auch mit der iOS-App.",
                 )
                 Text(
-                    "Lege im nächsten Schritt einen Ordner an (z. B. „AniWorld“), öffne ihn und tippe auf „Diesen Ordner verwenden“. " +
-                        "Auf weiteren Geräten wählst du denselben Ordner.",
+                    "Lege dafür vorher einen Ordner an, z. B. „AniWorld“ in der Google-Drive-App – im Auswahlfenster erlaubt das nicht " +
+                        "jeder Speicherdienst. Wähle ihn dann aus und tippe auf „Diesen Ordner verwenden“. Auf weiteren Geräten wählst du denselben Ordner.",
                     color = AniworldColors.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )

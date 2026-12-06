@@ -273,7 +273,10 @@ class SyncService(
             if (finished) prefs.edit().putLong(KEY_LAST_SYNC, now.toEpochMilli()).apply()
             _state.update { it.copy(lastError = null, lastSyncAt = if (finished) now else it.lastSyncAt) }
         } catch (e: Exception) {
-            val message = (e as? SyncFolder.Unavailable)?.message ?: "Der Abgleich ist fehlgeschlagen."
+            val message = when (e) {
+                is SyncFolder.Unavailable, is SyncFolder.NotWritable -> e.message
+                else -> "Der Abgleich ist fehlgeschlagen" + (e.message?.let { " ($it)" } ?: ".")
+            }
             _state.update { it.copy(lastError = message) }
         }
         _state.update { it.copy(isSyncing = false) }
