@@ -1,11 +1,16 @@
 package io.github.emanschi.aniworldandroid
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import io.github.emanschi.aniworldandroid.notify.Notifier
+import io.github.emanschi.aniworldandroid.notify.RefreshWorker
+import kotlinx.coroutines.launch
 import io.github.emanschi.aniworldandroid.ui.AppRoot
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldTheme
 
@@ -17,6 +22,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             AniworldTheme {
                 AppRoot((application as AniworldApplication).container)
@@ -27,12 +33,27 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Bei jedem Start bzw. jeder Rückkehr nach Updates suchen (höchstens einmal pro Minute).
-        (application as AniworldApplication).container.updates.check()
+        val container = (application as AniworldApplication).container
+        container.updates.check()
+        // Neue Folgen beim Öffnen prüfen (höchstens alle 30 Minuten) und Hintergrund-Prüfung planen.
+        lifecycleScope.launch { container.episodeWatcher.runIfDue() }
+        RefreshWorker.schedule(this, container.settings)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        Notifier.seriesFrom(intent)?.let { (application as AniworldApplication).container.pendingOpenSeries.value = it }
     }
 
     override fun onStop() {
         super.onStop()
         // Bibliothek sofort sichern, falls das System die App im Hintergrund beendet.
-        (application as AniworldApplication).container.library.flush()
+        val container = (application as AniworldApplication).container
+        container.library.flush()
+        container.streakReminders.reschedule()
     }
 }

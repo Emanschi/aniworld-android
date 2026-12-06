@@ -29,6 +29,14 @@ data class AppSettings(
     val downloadOnlyOnWiFi: Boolean = true,
     /** Heruntergeladene Folge löschen, sobald sie fast ganz gesehen und der Player geschlossen ist. */
     val autoDeleteWatchedDownloads: Boolean = false,
+    /** Mitteilung bei neuen Folgen der Favoriten (Prüfung im Hintergrund). */
+    val notifyNewEpisodes: Boolean = false,
+    /** Mitteilung bei einer neuen App-Version. */
+    val notifyAppUpdates: Boolean = true,
+    /** Tägliche Erinnerung, solange der Streak offen ist. */
+    val streakReminders: Boolean = false,
+    /** Uhrzeit der Streak-Erinnerung in Minuten ab Mitternacht. */
+    val streakReminderMinutes: Int = 19 * 60,
 ) {
     val streamPreferences: StreamPreferences get() = StreamPreferences(languagePriority, hosterPriority)
 
@@ -70,6 +78,10 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             verifyStreams = prefs.getBoolean(K_VERIFY, d.verifyStreams),
             downloadOnlyOnWiFi = prefs.getBoolean(K_WIFI_ONLY, d.downloadOnlyOnWiFi),
             autoDeleteWatchedDownloads = prefs.getBoolean(K_AUTO_DELETE, d.autoDeleteWatchedDownloads),
+            notifyNewEpisodes = prefs.getBoolean(K_NOTIFY_EPISODES, d.notifyNewEpisodes),
+            notifyAppUpdates = prefs.getBoolean(K_NOTIFY_UPDATES, d.notifyAppUpdates),
+            streakReminders = prefs.getBoolean(K_STREAK_REMINDERS, d.streakReminders),
+            streakReminderMinutes = prefs.getInt(K_STREAK_MINUTES, d.streakReminderMinutes).coerceIn(0, 24 * 60 - 1),
         )
     }
 
@@ -87,6 +99,10 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             .putBoolean(K_VERIFY, s.verifyStreams)
             .putBoolean(K_WIFI_ONLY, s.downloadOnlyOnWiFi)
             .putBoolean(K_AUTO_DELETE, s.autoDeleteWatchedDownloads)
+            .putBoolean(K_NOTIFY_EPISODES, s.notifyNewEpisodes)
+            .putBoolean(K_NOTIFY_UPDATES, s.notifyAppUpdates)
+            .putBoolean(K_STREAK_REMINDERS, s.streakReminders)
+            .putInt(K_STREAK_MINUTES, s.streakReminderMinutes)
             .apply()
     }
 
@@ -103,5 +119,9 @@ class SettingsRepository(private val prefs: SharedPreferences) {
         const val K_VERIFY = "settings.verifyStreams"
         const val K_WIFI_ONLY = "settings.downloadOnlyOnWiFi"
         const val K_AUTO_DELETE = "settings.autoDeleteWatchedDownloads"
+        const val K_NOTIFY_EPISODES = "settings.notifyNewEpisodes"
+        const val K_NOTIFY_UPDATES = "settings.notifyAppUpdates"
+        const val K_STREAK_REMINDERS = "settings.streakReminders"
+        const val K_STREAK_MINUTES = "settings.streakReminderMinutes"
     }
 }

@@ -156,6 +156,7 @@ fun SettingsScreen(
             SettingsRow("Statistiken", icon = androidx.compose.material.icons.Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
         }
         io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection(onOpenDownloads)
+        NotificationsSettingsSection()
         SettingsSection("Daten") {
             SettingsRow("Verlauf löschen", color = AniworldColors.AccentPink, onClick = { confirmClearHistory = true })
             RowDivider()

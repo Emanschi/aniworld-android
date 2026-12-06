@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,6 +131,14 @@ fun AppRoot(container: AppContainer) {
         // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.
         Tab.entries.firstOrNull { it.route == backStack?.destination?.route }?.let { currentTab = it }
         val openSeries: (SeriesSummary) -> Unit = { nav.navigate(Routes.series(it)) }
+        // Tap auf eine „Neue Folge“-Mitteilung: Serie öffnen.
+        val pendingSeries by container.pendingOpenSeries.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingSeries) {
+            pendingSeries?.let {
+                container.pendingOpenSeries.value = null
+                openSeries(it)
+            }
+        }
         Scaffold(
             containerColor = AniworldColors.Background,
             bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
