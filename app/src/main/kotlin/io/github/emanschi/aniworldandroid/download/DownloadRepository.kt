@@ -12,6 +12,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -169,6 +170,17 @@ class DownloadRepository(
     /** Die Anfrage eines fertigen Downloads, um ihn offline abzuspielen. */
     fun completedRequest(episodeId: String): DownloadRequest? =
         downloads[episodeId]?.takeIf { it.state == Download.STATE_COMPLETED }?.request
+
+    /** Für den Cast-Proxy: ob eine URL (Datei, Playlist oder Segment) im Download-Speicher liegt. */
+    fun isCached(url: String): Boolean = runCatching { url in cache.keys }.getOrDefault(false)
+
+    /** Für den Cast-Proxy: Gesamtgröße einer gespeicherten URL, falls bekannt. */
+    fun cachedLength(url: String): Long? = runCatching {
+        ContentMetadata.getContentLength(cache.getContentMetadata(url)).takeIf { it >= 0 }
+    }.getOrNull()
+
+    /** Für den Cast-Proxy: liest einen Teil einer gespeicherten URL nur aus dem Cache. */
+    fun cachedDataSource(): DataSource = offlineDataSourceFactory.createDataSource()
 
     fun completedRecord(episodeId: String): DownloadRecord? =
         records.firstOrNull { it.id == episodeId }?.takeIf { completedRequest(episodeId) != null }
