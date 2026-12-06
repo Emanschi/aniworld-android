@@ -78,4 +78,4 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   Knopfdruck (APK aus dem GitHub-Release über den System-Installer), „Fehler melden“-Link,
   Lizenzen-Ansicht (Katalog mit allen Einträgen aus `THIRD_PARTY_NOTICES.md`, Texte aus
   `app/src/main/assets/licenses/`).
-- [ ] **3.8** App-Icon.
+- [x] **3.8** App-Icon.

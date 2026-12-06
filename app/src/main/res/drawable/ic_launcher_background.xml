@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hintergrund des App-Icons: Verlauf Indigo → Violett → Pink mit weichem Schein in der Mitte
+     (wie scripts/make_icon.py der iOS-App; 1024er-Icon auf die 72-dp-Sichtfläche abgebildet). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <path android:pathData="M0,0h1536v1536h-1536z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="256"
+                android:startY="256"
+                android:endX="1168.5"
+                android:endY="1371.2">
+                <item android:offset="0" android:color="#FF14103A" />
+                <item android:offset="0.31" android:color="#FF3F1F8A" />
+                <item android:offset="0.62" android:color="#FF6D28D9" />
+                <item android:offset="0.82" android:color="#FF9E2AAE" />
+                <item android:offset="1" android:color="#FFD62779" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h1536v1536h-1536z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="768"
+                android:centerY="768"
+                android:gradientRadius="512">
+                <item android:offset="0" android:color="#4DA76EFF" />
+                <item android:offset="0.5" android:color="#13A76EFF" />
+                <item android:offset="1" android:color="#00A76EFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
