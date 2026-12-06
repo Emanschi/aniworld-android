@@ -1,8 +1,12 @@
 package io.github.emanschi.aniworldandroid.player
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -12,6 +16,13 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.emanschi.aniworldandroid.AniworldApplication
@@ -33,6 +44,8 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    private val inPip = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -48,8 +61,52 @@ class PlayerActivity : ComponentActivity() {
         hideSystemBars()
         setContent {
             AniworldTheme {
-                PlayerScreen(vm, onClose = { finish() })
+                PlayerScreen(vm, inPip = inPip.value, onClose = { finish() })
             }
+        }
+        // Beim Abspielen wechselt der Player beim Verlassen der App automatisch in Bild im Bild.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.state.map { it.isPlaying }.distinctUntilChanged().collect { updatePipParams(it) }
+            }
+        }
+    }
+
+    private fun pipParams(playing: Boolean): PictureInPictureParams {
+        val size = vm.player.videoSize
+        val ratio = if (size.width > 0 && size.height > 0) {
+            Rational(size.width, size.height).takeIf { it.toFloat() in 0.42f..2.38f }
+        } else null
+        return PictureInPictureParams.Builder()
+            .setAspectRatio(ratio ?: Rational(16, 9))
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setAutoEnterEnabled(playing)
+                    setSeamlessResizeEnabled(true)
+                }
+            }
+            .build()
+    }
+
+    private fun updatePipParams(playing: Boolean) {
+        runCatching { setPictureInPictureParams(pipParams(playing)) }
+    }
+
+    /** Vor Android 12 gibt es kein automatisches Bild im Bild. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && vm.player.isPlaying) {
+            runCatching { enterPictureInPictureMode(pipParams(true)) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip.value = isInPictureInPictureMode
+        // Bild im Bild geschlossen (nicht vergrößert): Player beenden.
+        if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) {
+            vm.player.pause()
+            finish()
         }
     }
 
@@ -74,9 +131,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Hintergrund-Wiedergabe kommt mit 2.7; bis dahin pausieren und sichern.
+        // Die Wiedergabe läuft im Hintergrund weiter (PlaybackService); nur den Fortschritt sichern.
         if (!isFinishing) {
-            vm.player.pause()
             vm.saveProgress()
             container.library.flush()
         }
