@@ -24,6 +24,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.offline.DownloadRequest
 import io.github.emanschi.aniworldandroid.download.DownloadRepository
+import io.github.emanschi.aniworldandroid.data.StatsRepository
+import io.github.emanschi.aniworldandroid.core.stats.WatchSessionRecorder
 import io.github.emanschi.aniworldandroid.core.AniworldException
 import io.github.emanschi.aniworldandroid.core.AniworldService
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
@@ -84,6 +86,8 @@ data class PlayerUiState(
     /** Countdown bis zur nächsten Folge in Sekunden. */
     val countdown: Int? = null,
     val nextEpisode: EpisodeRef? = null,
+    /** Banner „Streak verlängert!“ mit der neuen Streak-Länge. */
+    val streakCelebration: Int? = null,
 ) {
     val hasPrevious: Boolean
         get() {
@@ -92,7 +96,7 @@ data class PlayerUiState(
         }
 }
 
-/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`, ohne Cast/Statistik). */
+/** Ablauf einer Wiedergabe (Gegenstück zu `PlayerViewModel`, ohne Cast). */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     context: Context,
@@ -101,6 +105,7 @@ class PlayerViewModel(
     private val settings: SettingsRepository,
     private val coordinator: PlaybackCoordinator,
     private val downloads: DownloadRepository,
+    private val stats: StatsRepository,
     session: PlaybackSession,
 ) : ViewModel() {
     val player: ExoPlayer = ExoPlayer.Builder(
@@ -156,6 +161,9 @@ class PlayerViewModel(
     private var fixedIntroSkipUsed = false
     private var activeSegment: SkipTime? = null
 
+    private val recorder = WatchSessionRecorder(stats.deviceId, { session, _ -> stats.record(session) }, { stats.streak() })
+    private var celebrationJob: Job? = null
+
     /** Nach einem Decoder-Fehler einmal mit Software-Decoder neu versuchen (z. B. fehlerhafte Hardware-Decoder). */
     @Volatile private var preferSoftwareDecoder = false
 
@@ -189,6 +197,7 @@ class PlayerViewModel(
                 onPlaybackFailure(error.message)
             }
         })
+        recorder.onStreakExtended = { days -> celebrateStreak(days) }
         beginLoad(session.startAt, session.language, emptySet())
         viewModelScope.launch {
             while (isActive) {
@@ -290,6 +299,7 @@ class PlayerViewModel(
                 loading = "Starte Wiedergabe…",
             )
         }
+        recorder.prepare(WatchSessionRecorder.Context(series, episode, language, stream.hoster, offline = false))
         player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
         player.playWhenReady = true
@@ -310,6 +320,7 @@ class PlayerViewModel(
                 loading = "Starte Wiedergabe…",
             )
         }
+        recorder.prepare(WatchSessionRecorder.Context(series, episode, language, OFFLINE_HOSTER, offline = true))
         player.setMediaSource(DefaultMediaSourceFactory(downloads.offlineDataSourceFactory).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
         player.playWhenReady = true
@@ -330,6 +341,7 @@ class PlayerViewModel(
         val d = _state.value.duration
         if (d > 0) _state.update { it.copy(position = d) }
         saveProgress(atEnd = true)
+        recorder.markEnded()
         if (!settings.current.autoplayNext) return
         val gen = generation
         viewModelScope.launch {
@@ -358,6 +370,12 @@ class PlayerViewModel(
     private fun currentSeconds(): Double = (player.currentPosition.coerceAtLeast(0) / 1000.0)
 
     private fun tick() {
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: 0.0
+        recorder.tick(
+            Instant.now(), currentSeconds(), dur,
+            isPlaying = readyForSaving && player.isPlaying && !_state.value.isScrubbing,
+            rate = player.playbackParameters.speed.toDouble(),
+        )
         if (!readyForSaving || _state.value.isScrubbing) return
         val d = player.duration
         _state.update {
@@ -588,6 +606,7 @@ class PlayerViewModel(
                 if (wantsNextOnOutro) {
                     if (_state.value.countdown == null) startCountdown()
                 } else {
+                    recorder.noteSkipped(active.interval.endTime - pos)
                     seekTo(active.interval.endTime)
                 }
             }
@@ -611,6 +630,7 @@ class PlayerViewModel(
         val id = pill.segmentId
         if (id == null) {
             fixedIntroSkipUsed = true
+            recorder.noteSkipped(settings.current.introSkipSeconds.toDouble())
             seekBy(settings.current.introSkipSeconds.toDouble())
             return
         }
@@ -622,7 +642,10 @@ class PlayerViewModel(
             if (_state.value.countdown == null) startCountdown()
             return
         }
-        target?.let { seekTo(it) }
+        target?.let {
+            recorder.noteSkipped(it - currentSeconds())
+            seekTo(it)
+        }
     }
 
     /** Werte für den Editor: eigene Zeiten, sonst die mitgelieferten. */
@@ -663,7 +686,23 @@ class PlayerViewModel(
             .build()
     }
 
+    private fun celebrateStreak(days: Int) {
+        _state.update { it.copy(streakCelebration = days) }
+        celebrationJob?.cancel()
+        celebrationJob = viewModelScope.launch {
+            delay(4_500)
+            _state.update { it.copy(streakCelebration = null) }
+        }
+    }
+
+    fun dismissStreakCelebration() {
+        celebrationJob?.cancel()
+        _state.update { it.copy(streakCelebration = null) }
+    }
+
     override fun onCleared() {
+        recorder.clear()
+        stats.flush()
         saveProgress()
         downloads.deleteIfWatched(episode)
         library.flush()

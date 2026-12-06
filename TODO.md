@@ -69,7 +69,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   WLAN, gesehene automatisch löschen, offline über die Downloads-Ansicht und die Serienseite abspielbar).
 - [ ] **3.2** Chromecast (offizielles Google-Cast-SDK; Lizenz vorher mit dem User klären; prüfen, ob der
   eigene Web-Receiver aus dem iOS-Repo wiederverwendet werden kann).
-- [ ] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
+- [x] **3.3** Statistik-Ansicht, Streak, Monatsrückblick.
 - [ ] **3.4** Benachrichtigungen bei neuen Folgen (WorkManager) und Streak-Erinnerung.
 - [ ] **3.5** Widget mit Glance.
 - [ ] **3.6** Sync über einen per Storage Access Framework gewählten Ordner (z. B. Google Drive);

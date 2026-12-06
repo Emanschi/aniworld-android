@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -69,6 +70,7 @@ fun SettingsScreen(
     onOpenLogin: () -> Unit,
     onOpenPatchNotes: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenStats: () -> Unit,
 ) {
     val vm = appViewModel { SettingsViewModel(it.settings, it.library) }
     val s by vm.settings.collectAsStateWithLifecycle()
@@ -149,6 +151,9 @@ fun SettingsScreen(
             SettingsRow("Eigene Intro-Zeiten", icon = Icons.Outlined.ContentCut, chevron = true, onClick = onOpenCustomSkips)
             RowDivider()
             SwitchRow("Streams prüfen", s.verifyStreams, { v -> vm.update { it.copy(verifyStreams = v) } })
+        }
+        SettingsSection("Statistik") {
+            SettingsRow("Statistiken", icon = androidx.compose.material.icons.Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
         }
         io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection(onOpenDownloads)
         SettingsSection("Daten") {

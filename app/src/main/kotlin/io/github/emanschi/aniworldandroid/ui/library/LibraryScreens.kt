@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Check
@@ -155,7 +156,7 @@ fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenDownloads: () -
 /** Tab „Weiterschauen“ (Gegenstück zu `HistoryView`). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) -> Unit) {
+fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) -> Unit, onOpenStats: () -> Unit) {
     val library = LocalAppContainer.current.library
     val snapshot by library.state.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
@@ -164,6 +165,9 @@ fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) 
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle("Weiterschauen") {
+            IconButton(onClick = onOpenStats) {
+                Icon(Icons.Outlined.BarChart, contentDescription = "Statistiken", tint = Color.White)
+            }
             IconButton(onClick = { confirmClear = true }, enabled = history.isNotEmpty()) {
                 Icon(Icons.Outlined.Delete, contentDescription = "Verlauf löschen", tint = if (history.isNotEmpty()) Color.White else AniworldColors.TextTertiary)
             }
