@@ -20,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -39,6 +41,10 @@ import io.github.emanschi.aniworldandroid.AppContainer
 import io.github.emanschi.aniworldandroid.core.Aniworld
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.ui.components.EmptyStateView
+import io.github.emanschi.aniworldandroid.ui.settings.CustomSkipListScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LicenseDetailScreen
+import io.github.emanschi.aniworldandroid.ui.settings.LicensesScreen
+import io.github.emanschi.aniworldandroid.ui.settings.SettingsScreen
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import io.github.emanschi.aniworldandroid.ui.theme.AppBackground
 
@@ -56,6 +62,9 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 
 /** Routen und Argumente der Navigation. */
 object Routes {
+    const val LICENSES = "licenses"
+    const val LICENSE = "licenses/{index}"
+    const val CUSTOM_SKIPS = "custom-skips"
     const val SERIES = "series/{slug}?title={title}&url={url}&cover={cover}"
 
     fun series(s: SeriesSummary): String =
@@ -83,6 +92,10 @@ class AppNavigator(private val nav: NavHostController) {
 fun AppRoot(container: AppContainer) {
     CompositionLocalProvider(LocalAppContainer provides container) {
         val nav = rememberNavController()
+        val context = LocalContext.current
+        val versionName = remember {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "–"
+        }
         val backStack by nav.currentBackStackEntryAsState()
         var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
         // Zurück zu einem Tab-Start (z. B. per Zurück-Taste) markiert diesen Tab.
@@ -97,7 +110,18 @@ fun AppRoot(container: AppContainer) {
                     composable(Tab.Search.route) { Placeholder("Suche") }
                     composable(Tab.History.route) { Placeholder("Weiterschauen") }
                     composable(Tab.Favorites.route) { Placeholder("Favoriten") }
-                    composable(Tab.Settings.route) { Placeholder("Einstellungen") }
+                    composable(Tab.Settings.route) {
+                        SettingsScreen(
+                            onOpenLicenses = { nav.navigate(Routes.LICENSES) },
+                            onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
+                            versionName = versionName,
+                        )
+                    }
+                    composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }
+                    composable(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
+                        LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
+                    }
+                    composable(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
                     composable(
                         Routes.SERIES,
                         arguments = listOf("slug", "title", "url", "cover").map {

@@ -4,6 +4,7 @@ import io.github.emanschi.aniworldandroid.core.extract.ExtractorRegistry
 import io.github.emanschi.aniworldandroid.core.http.HttpClient
 import io.github.emanschi.aniworldandroid.core.http.HttpRequest
 import io.github.emanschi.aniworldandroid.core.http.RequestThrottle
+import io.github.emanschi.aniworldandroid.core.json.ModelJson
 import io.github.emanschi.aniworldandroid.core.parse.CalendarParser
 import io.github.emanschi.aniworldandroid.core.parse.EpisodeParser
 import io.github.emanschi.aniworldandroid.core.parse.GenreParser
@@ -22,10 +23,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.io.File
 import java.text.Collator
 import java.util.Locale
@@ -217,29 +214,10 @@ class AniworldClient(
         }
 
         /** JSON mit denselben Schlüsseln wie die iOS-App (`coverURL`); alte Cover-Links werden beim Lesen verworfen. */
-        internal fun encodeSummaries(list: List<SeriesSummary>): String = buildJsonArray {
-            for (s in list) {
-                add(
-                    buildJsonObject {
-                        put("slug", s.slug)
-                        put("title", s.title)
-                        put("url", s.url)
-                        put("description", s.description)
-                        if (s.coverUrl != null) put("coverURL", s.coverUrl)
-                    },
-                )
-            }
-        }.toString()
+        internal fun encodeSummaries(list: List<SeriesSummary>): String = JsonArray(list.map(ModelJson::encode)).toString()
 
         internal fun decodeSummaries(json: String): List<SeriesSummary> =
-            (Json.parseToJsonElement(json) as JsonArray).mapNotNull { element ->
-                val o = element as? JsonObject ?: return@mapNotNull null
-                fun str(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                val slug = str("slug") ?: return@mapNotNull null
-                val url = str("url") ?: return@mapNotNull null
-                SeriesSummary(slug, str("title") ?: slug, url, str("description").orEmpty(), str("coverURL"))
-                    .withoutLegacyCover()
-            }
+            (Json.parseToJsonElement(json) as JsonArray).mapNotNull { (it as? JsonObject)?.let(ModelJson::decodeSummary) }
     }
 }
 

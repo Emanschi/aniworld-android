@@ -3,7 +3,8 @@
     "version": "0.1.0",
     "date": "",
     "notes": [
-      "Neue Oberfläche im dunklen Design mit unterer Leiste: Start, Suche, Weiterschauen, Favoriten und Einstellungen."
+      "Neue Oberfläche im dunklen Design mit unterer Leiste: Start, Suche, Weiterschauen, Favoriten und Einstellungen.",
+      "Einstellungen mit Sprach- und Hosterpriorität, Autoplay, Intro/Outro-Optionen, Lizenzen und Zurücksetzen der Daten."
     ]
   }
 ]
