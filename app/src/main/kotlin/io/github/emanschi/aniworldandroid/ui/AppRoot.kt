@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,9 +40,10 @@ import androidx.navigation.navArgument
 import io.github.emanschi.aniworldandroid.AppContainer
 import io.github.emanschi.aniworldandroid.core.Aniworld
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
-import io.github.emanschi.aniworldandroid.ui.components.EmptyStateView
 import io.github.emanschi.aniworldandroid.ui.home.CalendarScreen
 import io.github.emanschi.aniworldandroid.ui.home.HomeScreen
+import io.github.emanschi.aniworldandroid.ui.library.FavoritesScreen
+import io.github.emanschi.aniworldandroid.ui.library.HistoryScreen
 import io.github.emanschi.aniworldandroid.ui.search.AllSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.GenreSeriesScreen
 import io.github.emanschi.aniworldandroid.ui.search.SearchScreen
@@ -143,8 +143,8 @@ fun AppRoot(container: AppContainer) {
                             onOpenSeries = openSeries,
                         )
                     }
-                    composable(Tab.History.route) { Placeholder("Weiterschauen") }
-                    composable(Tab.Favorites.route) { Placeholder("Favoriten") }
+                    composable(Tab.History.route) { HistoryScreen(onOpenSeries = openSeries, onResume = container.playback::resume) }
+                    composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries) }
                     composable(Tab.Settings.route) {
                         SettingsScreen(
                             onOpenLicenses = { nav.navigate(Routes.LICENSES) },
@@ -203,9 +203,4 @@ private fun BottomBar(nav: NavHostController, current: Tab, onSelect: (Tab) -> U
             )
         }
     }
-}
-
-@Composable
-private fun Placeholder(title: String) {
-    EmptyStateView(Icons.Outlined.Construction, title, "Dieser Bereich ist noch im Aufbau.")
 }

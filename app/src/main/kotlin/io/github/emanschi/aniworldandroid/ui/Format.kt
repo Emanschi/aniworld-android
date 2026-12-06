@@ -1,6 +1,5 @@
 package io.github.emanschi.aniworldandroid.ui
 
-import android.text.format.DateUtils
 import java.time.Instant
 import java.util.Locale
 import kotlin.math.ceil
@@ -25,9 +24,19 @@ object Format {
 
     /** „gerade eben“, „vor 5 Min.“, „gestern“ … */
     fun relative(instant: Instant, now: Instant = Instant.now()): String {
-        if (now.toEpochMilli() - instant.toEpochMilli() < 60_000) return "gerade eben"
-        return DateUtils.getRelativeTimeSpanString(
-            instant.toEpochMilli(), now.toEpochMilli(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE,
-        ).toString()
+        val minutes = (now.toEpochMilli() - instant.toEpochMilli()) / 60_000
+        if (minutes < 1) return "gerade eben"
+        if (minutes < 60) return "vor $minutes Min."
+        val hours = minutes / 60
+        if (hours < 24) return "vor $hours Std."
+        val zone = java.time.ZoneId.systemDefault()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(instant.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate())
+        return when {
+            days <= 1 -> "gestern"
+            days < 7 -> "vor $days Tagen"
+            days < 14 -> "vor 1 Woche"
+            days < 31 -> "vor ${days / 7} Wochen"
+            else -> java.time.format.DateTimeFormatter.ofPattern("d. MMM yyyy", java.util.Locale.GERMAN).format(instant.atZone(zone))
+        }
     }
 }
