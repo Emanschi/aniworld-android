@@ -163,14 +163,4 @@ class SeriesParserTest {
         )
         assertEquals("https://voe.sx/e/abc", Support.normalizeLegacyUrl("https://voe.sx/e/abc", base))
     }
-
-    @Test
-    fun genreRefRejectsPaginationAndLanguages() {
-        // Aus `GenreParserTests`; die übrigen Genre-Tests kommen mit TODO 1.7.
-        assertNull(GenreParser.genreRef("https://aniworld.to/genre/action/2", "2"))
-        assertNull(GenreParser.genreRef("/genre/gersub", "GerSub"))
-        assertNull(GenreParser.genreRef("/anime/stream/x", "x"))
-        assertNull(GenreParser.genreRef("/genre/action?page=2", "Action"))
-        assertEquals("Boys Love", GenreParser.genreRef("/genre/boys-love", " Boys Love ")?.name)
-    }
 }

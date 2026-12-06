@@ -38,10 +38,13 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   (`GenreParser.genreRef` vorgezogen) und Umschreiben alter Adressen (`normalizeLegacyUrl`).
 - [x] **1.6** Episoden-Parser (Sprachen, Hoster-Links auf `/r?t=…` bzw. alt `/redirect/<id>`). Das Folgen
   der Weiterleitung selbst gehört zur Stream-Auflösung (1.10).
-- [ ] **1.7** Genre- und Kalender-Parser (inkl. Paging).
+- [x] **1.7** Genre- und Kalender-Parser: Genre-Liste, Genre-Seiten mit letzter Seitennummer, A–Z-Liste,
+  Kalender als JSON (`/api/calendar`) und altes HTML. Das Laden und Zusammenführen aller Seiten
+  (mit Zwischenspeicher) kommt mit dem Service in 1.10.
 - [ ] **1.8** Extraktor VOE.
 - [ ] **1.9** Extraktor Vidmoly und weitere Hoster aus `Extractors/`.
-- [ ] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung).
+- [ ] **1.10** Stream-Auflösung (Resolver mit Fallback und Stream-Prüfung) und `AniworldClient` als echte
+  Umsetzung von `AniworldService` (inkl. Genre-Paging mit Zwischenspeicher).
 - [ ] **1.11** Statistik-Logik (WatchStats) mit Tests.
 
 ## Phase 2 – Grundfunktionen der App
