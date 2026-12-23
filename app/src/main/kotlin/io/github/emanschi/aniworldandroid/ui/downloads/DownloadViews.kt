@@ -1,9 +1,18 @@
 package io.github.emanschi.aniworldandroid.ui.downloads
 
+import io.github.emanschi.aniworldandroid.data.LibrarySnapshot
+import io.github.emanschi.aniworldandroid.data.RefillMode
+import io.github.emanschi.aniworldandroid.data.StreamQuality
+import io.github.emanschi.aniworldandroid.ui.Format
+import io.github.emanschi.aniworldandroid.ui.components.PickerRow
+import io.github.emanschi.aniworldandroid.ui.components.StepperRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Autorenew
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -72,8 +81,6 @@ import io.github.emanschi.aniworldandroid.ui.settings.ConfirmDialog
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import io.github.emanschi.aniworldandroid.ui.theme.AppFont
 
-fun formatBytes(context: android.content.Context, bytes: Long): String = Formatter.formatShortFileSize(context, bytes)
-
 /** Statuszeile eines Downloads. */
 fun DownloadPhase.label(): String = when (this) {
     DownloadPhase.Queued -> "In Warteschlange"
@@ -92,7 +99,43 @@ fun DownloadPhase.label(): String = when (this) {
 fun rememberDownloadStarter(): (SeriesSummary, List<EpisodeRef>, StreamLanguage?) -> Unit {
     val context = LocalContext.current
     val downloads = LocalAppContainer.current.downloads
+    val container = LocalAppContainer.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var refillQuestion by remember { mutableStateOf<DownloadRequestInfo?>(null) }
+    var mobileQuestion by remember { mutableStateOf<DownloadRequestInfo?>(null) }
+
+    fun start(info: DownloadRequestInfo, onlyOnWifi: Boolean) = downloads.download(info.series, info.episodes, info.language, onlyOnWifi = onlyOnWifi)
+    fun request(info: DownloadRequestInfo) {
+        if (!container.settings.current.downloadOnlyOnWiFi && container.network.current.usesMobileData) mobileQuestion = info
+        else start(info, onlyOnWifi = false)
+    }
+
+    refillQuestion?.let { info ->
+        val count = container.settings.current.refillCount
+        ChoiceDialog(
+            title = "Automatisch nachladen?",
+            text = "Statt alles auf einmal lädt die App im WLAN nur die nächsten Folgen dieser Serie. Hast du eine gesehen, wird sie " +
+                "gelöscht und die nächste geladen. Ändern kannst du das im Menü oben rechts.",
+            choices = listOf(
+                "Ja, immer $count bereithalten" to { downloads.refill.activate(info.series, info.unwatched.first()) },
+                "Nein, alle ${info.episodes.size} jetzt laden" to { request(info) },
+            ),
+            onDismiss = { refillQuestion = null },
+        )
+    }
+    mobileQuestion?.let { info ->
+        val size = StreamQuality.approx(info.episodes.size * StreamQuality.Auto.estimatedBytes(24 * 60.0))
+        ChoiceDialog(
+            title = "Über mobile Daten laden?",
+            text = "Du bist gerade nicht im WLAN. Der Download braucht $size Datenvolumen. „Später im WLAN laden“ startet ihn " +
+                "automatisch, sobald du wieder im WLAN bist.",
+            choices = listOf(
+                "Jetzt über mobile Daten laden" to { start(info, onlyOnWifi = false) },
+                "Später im WLAN laden" to { start(info, onlyOnWifi = true) },
+            ),
+            onDismiss = { mobileQuestion = null },
+        )
+    }
     return remember(downloads) {
         { series, episodes, language ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -100,9 +143,48 @@ fun rememberDownloadStarter(): (SeriesSummary, List<EpisodeRef>, StreamLanguage?
             ) {
                 runCatching { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
-            downloads.download(series, episodes, language)
+            val progress = container.library.current.progress
+            val info = DownloadRequestInfo(series, episodes, language, episodes.filter { progress[it.id]?.watched != true })
+            val settings = container.settings.current
+            val asks = settings.refillMode == RefillMode.Ask && !downloads.refill.isActive(series.slug) &&
+                episodes.all { it.season > 0 } && info.unwatched.size > settings.refillCount
+            if (asks) refillQuestion = info else request(info)
         }
     }
+}
+
+private data class DownloadRequestInfo(
+    val series: SeriesSummary, val episodes: List<EpisodeRef>, val language: StreamLanguage?, val unwatched: List<EpisodeRef>,
+)
+
+/** Frage mit mehreren Antworten untereinander und „Abbrechen“. */
+@Composable
+private fun ChoiceDialog(title: String, text: String, choices: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AniworldColors.SurfaceHigh,
+        title = { Text(title, color = Color.White) },
+        text = { Text(text, color = AniworldColors.TextSecondary) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                choices.forEach { (label, action) ->
+                    TextButton(onClick = { onDismiss(); action() }) { Text(label, color = AniworldColors.Accent) }
+                }
+                TextButton(onClick = onDismiss) { Text("Abbrechen", color = AniworldColors.TextSecondary) }
+            }
+        },
+    )
+}
+
+/** Löschen von Downloads: was genau, wie viel Platz es bringt, und dass der Fortschritt bleibt. */
+@Composable
+fun DeleteDownloadsDialog(title: String, records: List<DownloadRecord>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val downloads = LocalAppContainer.current.downloads
+    ConfirmDialog(
+        title = title,
+        text = "Belegt sind ${Format.bytes(downloads.bytes(records))}. Dein Fortschritt bleibt erhalten.",
+        confirm = "Löschen", onConfirm = onConfirm, onDismiss = onDismiss,
+    )
 }
 
 /** Download-Knopf in einer Folgen-Zeile. */
@@ -162,19 +244,46 @@ fun DownloadPromptDialog(episode: EpisodeRef, item: DownloadItem, onDismiss: () 
     }
 }
 
-/** Abschnitt „Downloads & Speicher“ in den Einstellungen. */
+private const val AUTO_DELETE_HINT = "Das automatische Löschen entfernt eine Folge, sobald du sie gesehen und den Player verlassen hast, " +
+    "auch wenn du sie auf einem anderen Gerät geschaut hast."
+
+/** Seite „Downloads“ in den Einstellungen. */
 @Composable
 fun DownloadsSettingsSection(onOpenDownloads: () -> Unit) {
     val container = LocalAppContainer.current
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val used by container.downloads.usedBytes.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    SettingsSection("Downloads & Speicher") {
-        SettingsRow("Downloads", icon = Icons.Outlined.Download, value = formatBytes(context, used), chevron = true, onClick = onOpenDownloads)
+    val refill = container.downloads.refill
+    val refillState by refill.state.collectAsStateWithLifecycle()
+    SettingsSection("Downloads", AUTO_DELETE_HINT) {
+        SettingsRow("Alle Downloads", icon = Icons.Outlined.Download, value = Format.bytes(used), chevron = true, onClick = onOpenDownloads)
         RowDivider()
         SwitchRow("Nur im WLAN herunterladen", settings.downloadOnlyOnWiFi, { v -> container.settings.update { it.copy(downloadOnlyOnWiFi = v) } })
         RowDivider()
         SwitchRow("Gesehene Folgen automatisch löschen", settings.autoDeleteWatchedDownloads, { v -> container.settings.update { it.copy(autoDeleteWatchedDownloads = v) } })
+    }
+    SettingsSection(
+        "Nachladen",
+        "Hält von einer Serie immer die nächsten Folgen bereit: Hast du eine gesehen, wird sie gelöscht und die nächste im WLAN " +
+            "geladen. „Pro Serie fragen“ fragt, wenn du viele Folgen auf einmal lädst. „Immer“ gilt für jede Serie, von der du " +
+            "etwas herunterlädst.",
+    ) {
+        PickerRow("Automatisch nachladen", settings.refillMode, RefillMode.entries, { it.title }) { v ->
+            container.settings.update { it.copy(refillMode = v) }
+        }
+        if (settings.refillMode != RefillMode.Off) {
+            RowDivider()
+            StepperRow("Folgen bereithalten", settings.refillCount, 1..10, unit = "") { v ->
+                container.settings.update { it.copy(refillCount = v) }
+                refillState.series.keys.forEach(refill::refill)
+            }
+            refillState.series.values.sortedBy { it.series.title }.forEach { entry ->
+                RowDivider()
+                SettingsRow(entry.series.title, icon = Icons.Outlined.Autorenew, trailing = {
+                    TextButton(onClick = { refill.deactivate(entry.series.slug) }) { Text("Beenden", color = AniworldColors.Accent) }
+                })
+            }
+        }
     }
 }
 
@@ -187,9 +296,10 @@ fun DownloadsScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
     val items by downloads.items.collectAsStateWithLifecycle()
     val used by downloads.usedBytes.collectAsStateWithLifecycle()
     val settings by container.settings.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var confirmAll by remember { mutableStateOf(false) }
-    var seriesToDelete by remember { mutableStateOf<SeriesSummary?>(null) }
+    val library by container.library.state.collectAsStateWithLifecycle()
+    var deleteMenu by remember { mutableStateOf(false) }
+    /** Nachfrage vor dem Löschen: null als Serie = alle Downloads. */
+    var deletePrompt by remember { mutableStateOf<DeletePrompt?>(null) }
     val active = items.filterNot { it.isCompleted }
     val completed = items.filter { it.isCompleted }
     val groups = Downloads.grouped(completed.map { it.record })
@@ -197,8 +307,8 @@ fun DownloadsScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
 
     fun play(record: DownloadRecord) {
         container.playback.play(
-            record.series, record.episode,
-            downloads.completedEpisodes(record.series.slug, record.episode.season),
+            // Ohne Folgenliste: Der Player sucht die nächste Folge selbst und überspringt so keine, die nicht geladen ist.
+            record.series, record.episode, emptyList(),
             language = record.language,
         )
     }
@@ -206,13 +316,16 @@ fun DownloadsScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("Downloads", onBack) {
             if (items.isNotEmpty()) {
-                IconButton(onClick = { confirmAll = true }) { Icon(Icons.Outlined.Delete, contentDescription = "Alle Downloads löschen", tint = Color.White) }
+                Box {
+                    IconButton(onClick = { deleteMenu = true }) { Icon(Icons.Outlined.Delete, contentDescription = "Downloads löschen", tint = Color.White) }
+                    DeleteMenu(deleteMenu, completed, items.size, library, onDismiss = { deleteMenu = false }) { deletePrompt = DeletePrompt(null, it) }
+                }
             }
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             item(key = "settings") {
-                SettingsSection(null) {
-                    SettingsRow("Belegter Speicher", icon = Icons.Outlined.SdStorage, value = formatBytes(context, used))
+                SettingsSection(null, AUTO_DELETE_HINT) {
+                    SettingsRow("Belegter Speicher", icon = Icons.Outlined.SdStorage, value = Format.bytes(used))
                     RowDivider()
                     SwitchRow("Gesehene Folgen automatisch löschen", settings.autoDeleteWatchedDownloads, { v -> container.settings.update { it.copy(autoDeleteWatchedDownloads = v) } })
                     RowDivider()
@@ -246,40 +359,54 @@ fun DownloadsScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
                             Text(group.series.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val bytes = group.records.sumOf { byId[it.id]?.bytes ?: 0 }
                             Text(
-                                "${group.records.size} ${if (group.records.size == 1) "Folge" else "Folgen"} · ${formatBytes(context, bytes)}",
+                                "${group.records.size} ${if (group.records.size == 1) "Folge" else "Folgen"} · ${Format.bytes(bytes)}",
                                 color = AniworldColors.TextSecondary, style = AppFont.Caption,
                             )
                         }
-                        IconButton(onClick = { seriesToDelete = group.series }) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Alle Downloads dieser Serie löschen", tint = AniworldColors.TextSecondary)
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Downloads dieser Serie löschen", tint = AniworldColors.TextSecondary)
+                            }
+                            val own = completed.filter { it.record.series.slug == group.series.slug }
+                            DeleteMenu(menu, own, own.size, library, onDismiss = { menu = false }) { deletePrompt = DeletePrompt(group.series, it) }
                         }
                     }
                     group.records.forEach { record ->
                         RowDivider()
-                        CompletedRow(record, byId[record.id]?.bytes ?: 0, onPlay = { play(record) }, onDelete = { downloads.delete(record.id) })
+                        CompletedRow(record, byId[record.id]?.bytes ?: 0, library.progress(record.episode)?.watched == true, onPlay = { play(record) }, onDelete = { downloads.delete(record.id) })
                     }
                 }
             }
         }
     }
 
-    if (confirmAll) {
-        ConfirmDialog(
-            title = "Alle Downloads löschen?",
-            text = "Alle heruntergeladenen und wartenden Folgen werden von diesem Gerät gelöscht.",
-            confirm = "Alle Downloads löschen",
-            onConfirm = { downloads.deleteAll() },
-            onDismiss = { confirmAll = false },
+    deletePrompt?.let { prompt ->
+        val slug = prompt.series?.slug
+        val which = if (prompt.watchedOnly) "Gesehene" else "Alle"
+        DeleteDownloadsDialog(
+            if (prompt.series == null) "$which Downloads löschen?" else "$which Downloads von „${prompt.series.title}“ löschen?",
+            downloads.finished(slug, watchedOnly = prompt.watchedOnly),
+            onConfirm = {
+                when {
+                    prompt.watchedOnly -> downloads.deleteWatched(slug)
+                    slug != null -> downloads.deleteSeries(slug)
+                    else -> downloads.deleteAll()
+                }
+            },
+            onDismiss = { deletePrompt = null },
         )
     }
-    seriesToDelete?.let { series ->
-        ConfirmDialog(
-            title = "Downloads von „${series.title}“ löschen?",
-            text = "Alle heruntergeladenen Folgen dieser Serie werden von diesem Gerät gelöscht.",
-            confirm = "Löschen",
-            onConfirm = { downloads.delete(items.filter { it.record.series.slug == series.slug }.map { it.id }) },
-            onDismiss = { seriesToDelete = null },
-        )
+}
+
+private data class DeletePrompt(val series: SeriesSummary?, val watchedOnly: Boolean)
+
+@Composable
+private fun DeleteMenu(open: Boolean, completed: List<DownloadItem>, total: Int, library: LibrarySnapshot, onDismiss: () -> Unit, onPick: (watchedOnly: Boolean) -> Unit) {
+    val watched = completed.count { library.progress(it.record.episode)?.watched == true }
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = AniworldColors.SurfaceHigh) {
+        if (watched > 0) DropdownMenuItem(text = { Text("Nur gesehene löschen ($watched)") }, onClick = { onDismiss(); onPick(true) })
+        DropdownMenuItem(text = { Text("Alle löschen ($total)", color = AniworldColors.AccentPink) }, onClick = { onDismiss(); onPick(false) })
     }
 }
 
@@ -312,8 +439,7 @@ private fun ActiveRow(item: DownloadItem, onCancel: () -> Unit, onRetry: () -> U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CompletedRow(record: DownloadRecord, bytes: Long, onPlay: () -> Unit, onDelete: () -> Unit) {
-    val context = LocalContext.current
+private fun CompletedRow(record: DownloadRecord, bytes: Long, watched: Boolean, onPlay: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -332,10 +458,11 @@ private fun CompletedRow(record: DownloadRecord, bytes: Long, onPlay: () -> Unit
                     color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOfNotNull(record.language?.displayName, formatBytes(context, bytes)).joinToString(" · "),
+                    listOfNotNull(record.language?.displayName, Format.bytes(bytes)).joinToString(" · "),
                     color = AniworldColors.TextSecondary, style = AppFont.Caption,
                 )
             }
+            if (watched) Icon(Icons.Filled.CheckCircle, contentDescription = "Gesehen", tint = AniworldColors.Success, modifier = Modifier.size(20.dp))
             Icon(Icons.Filled.DownloadDone, contentDescription = "Offline", tint = AniworldColors.Accent, modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = AniworldColors.SurfaceHigh) {

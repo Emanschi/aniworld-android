@@ -5,9 +5,8 @@ portiert von [dxmoc/aniworld-cli](https://github.com/dxmoc/aniworld-cli) (GPL-3.
 Compose, Material 3 mit eigenem dunklem Theme, **deutsche UI-Texte**. Gebaut und getestet wird lokal
 mit Gradle (Emulator oder Gerät).
 
-> Stand: Gradle-Gerüst mit `:core` (Kotlin/JVM, JUnit 6) und `:app` (Compose, `compileSdk` 37.2,
-> `minSdk` 26) steht; die App zeigt nur einen Platzhalter. Der Rest der Struktur unten ist das Ziel und
-> wird mit den Schritten in [TODO.md](TODO.md) aufgebaut. Abweichungen hier nachtragen.
+> Stand: Alle Phasen aus [TODO.md](TODO.md) sind umgesetzt (`:core` in Kotlin/JVM mit JUnit 6, `:app` mit Compose,
+> `compileSdk` 37.2, `minSdk` 26). Abweichungen von der Struktur unten hier nachtragen.
 
 Bauen und testen: `./gradlew :core:test :app:assembleDebug`, installieren mit
 `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bytecode-Ziel ist Java 17.
@@ -18,8 +17,8 @@ Bauen und testen: `./gradlew :core:test :app:assembleDebug`, installieren mit
 |---|---|---|---|
 | `core/` | A (Kern) | Reines Kotlin/JVM-Modul ohne Android-Abhängigkeit: HTTP-Client, Parser (Jsoup), Hoster-Extraktoren (VOE, Vidmoly, …), Stream-Auflösung, Modelle, Statistik-Logik. Tests mit HTML-Fixtures unter `core/src/test/resources/fixtures/` | `Sources/AniworldKit/**`, `Tests/AniworldKitTests/**` |
 | `app/src/main/kotlin/…/ui/**` | B (UI) | Screens (Start, Suche, Entdecken, Serie, Favoriten, Verlauf, Einstellungen, Statistik), Design-System, Navigation, Vorschau-Daten | `App/Sources/Features/**`, `DesignSystem/**`, `Stats/**` |
-| `app/src/main/kotlin/…/player/**`, `…/data/**` | C (Player & Daten) | Media3/ExoPlayer, Wiedergabe-Ablauf, Intro/Outro, Autoplay, Bibliothek, Einstellungen (DataStore), Sync, Downloads, Cast | `App/Sources/Player/**`, `Persistence/**`, `Downloads/**`, `Cast/**` |
-| `app/src/main/kotlin/…/work/**`, `…/widget/**` | C | WorkManager (neue Folgen, Streak-Erinnerung, Downloads), Glance-Widget | `Notifications/**`, `Widgets/**` |
+| `app/src/main/kotlin/…/player/**`, `…/data/**` | C (Player & Daten) | Media3/ExoPlayer, Wiedergabe-Ablauf, Intro/Outro, Autoplay, Bibliothek, Einstellungen (SharedPreferences), Sync, Downloads, Cast | `App/Sources/Player/**`, `Persistence/**`, `Downloads/**`, `Cast/**` |
+| `app/src/main/kotlin/…/notify/**`, `…/widget/**` | C | WorkManager (neue Folgen, Streak-Erinnerung, Downloads), Glance-Widget | `Notifications/**`, `Widgets/**` |
 | `.github/**`, `gradle/**`, `*.gradle.kts`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `scripts/**`, `app/src/main/assets/**` | D (Build & Doku) | Build, Versionskatalog, Doku, Patchnotes, Lizenztexte | `.github/**`, `project.yml`, `App/Resources/**` |
 
 Basis-Package: `io.github.emanschi.aniworldandroid` (Kern: `….core`).

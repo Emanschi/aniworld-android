@@ -31,4 +31,11 @@ class PatchNotesTest {
         assertEquals(listOf(PatchNoteEntry("0.2.0", "2026-12-10", listOf("Neu B"))), result.entries)
         assertNull(PatchNotes.pending(PatchNotes.parse(text), result.seen, wasInstalled = true).entries)
     }
+
+    @Test
+    fun highlightsOnlyWhenWholeEntryIsNew() {
+        val all = PatchNotes.parse("""[{"version":"0.2.0","notes":["A","B"],"highlights":["Kurz"]}]""")
+        assertEquals(listOf("Kurz"), PatchNotes.pending(all, emptySet(), wasInstalled = true).entries!!.single().highlights)
+        assertEquals(emptyList<String>(), PatchNotes.pending(all, setOf("0.2.0|A"), wasInstalled = true).entries!!.single().highlights)
+    }
 }

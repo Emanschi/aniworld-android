@@ -1,5 +1,19 @@
 package io.github.emanschi.aniworldandroid.ui.series
 
+import io.github.emanschi.aniworldandroid.data.AppSettings
+import io.github.emanschi.aniworldandroid.data.RefillMode
+import io.github.emanschi.aniworldandroid.download.DownloadPhase
+import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
+import io.github.emanschi.aniworldandroid.ui.downloads.DeleteDownloadsDialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import io.github.emanschi.aniworldandroid.download.DownloadItem
@@ -108,7 +122,11 @@ private sealed interface ResetScope {
     data object Series : ResetScope
 }
 
+/** Was „löschen“ meint; [season] null = die ganze Serie. */
+private data class DeletePrompt(val season: Int?, val watchedOnly: Boolean)
+
 /** Serienseite (Gegenstück zu `SeriesDetailView`). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SeriesScreen(
     series: SeriesSummary,
@@ -117,7 +135,11 @@ fun SeriesScreen(
     onPlay: PlayEpisode,
     onResume: (WatchEntry) -> Unit,
 ) {
-    val vm = appViewModel(key = "series-${series.slug}") { SeriesViewModel(it.service, it.library, series, it.stats) }
+    val vm = appViewModel(key = "series-${series.slug}") { SeriesViewModel(it.service, it.library, series, it.stats, it.log) { it.episodeWatcher.markSeen(series.slug) } }
+    val container = LocalAppContainer.current
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val caughtUp by container.playback.caughtUp.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.refreshIfStale() }
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.state.collectAsStateWithLifecycle()
     val settings by LocalAppContainer.current.settings.state.collectAsStateWithLifecycle()
@@ -126,6 +148,7 @@ fun SeriesScreen(
     val downloadsById = remember(downloadItems) { downloadItems.associateBy { it.id } }
     val startDownload = rememberDownloadStarter()
     var downloadPrompt by remember { mutableStateOf<EpisodeRef?>(null) }
+    var deletePrompt by remember { mutableStateOf<DeletePrompt?>(null) }
     var resetPrompt by remember { mutableStateOf<ResetScope?>(null) }
     var markAllFailed by remember { mutableStateOf(false) }
     val language = library.languages[series.slug] ?: settings.languagePriority.firstOrNull() ?: StreamLanguage.GermanDub
@@ -134,7 +157,12 @@ fun SeriesScreen(
 
     val listState = rememberLazyListState()
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 300 } }
-    Box(Modifier.fillMaxSize()) {
+    val failed = (state.detailPhase as? LoadPhase.Failed) ?: (state.episodesPhase as? LoadPhase.Failed)
+    // Ohne Verbindung stehen hier die heruntergeladenen Folgen.
+    val offline = if (failed == null) emptyList() else remember(downloadItems, state.selectedSeason) {
+        container.downloads.completedEpisodes(series.slug, state.selectedSeason)
+    }
+    PullToRefreshBox(refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "top") {
                 Box {
@@ -152,7 +180,7 @@ fun SeriesScreen(
                 ) {
                     GenreChips(state, onOpenGenre)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PrimaryButton(library.lastWatched(series.slug), state.firstEpisode, Modifier.weight(1f), onResume) { play(it, false) }
+                        PrimaryButton(library.lastWatched(series.slug), caughtUp, state.firstEpisode, Modifier.weight(1f), onResume) { play(it, false) }
                         FavoriteButton(library.isFavorite(series.slug)) { vm.library.toggleFavorite(summary) }
                     }
                 }
@@ -172,8 +200,33 @@ fun SeriesScreen(
                 }
             }
             item(key = "spacer") { Box(Modifier.height(24.dp)) }
-            val failed = (state.detailPhase as? LoadPhase.Failed) ?: (state.episodesPhase as? LoadPhase.Failed)
+            if (failed == null && state.episodesPhase == LoadPhase.Loaded && state.currentEpisodes.isNotEmpty()) {
+                item(key = "downloads") {
+                    DownloadActions(
+                        series.slug, state, library, settings, downloadItems,
+                        onLoad = { startDownload(summary, it, language) },
+                        onDelete = { deletePrompt = DeletePrompt(state.selectedSeason, it) },
+                    )
+                }
+            }
             when {
+                offline.isNotEmpty() -> {
+                    item(key = "offline") {
+                        Column(Modifier.padding(horizontal = Metrics.ScreenPadding, vertical = 8.dp)) {
+                            Text("Keine Verbindung – hier stehen nur deine heruntergeladenen Folgen.", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = vm::retry, contentPadding = PaddingValues(0.dp)) { Text("Erneut versuchen", color = AniworldColors.Accent) }
+                        }
+                    }
+                    items(offline, key = { it.id }) { episode ->
+                        EpisodeRow(
+                            episode = episode, progress = library.progress(episode), onPlay = { onPlay(summary, episode, emptyList(), false) },
+                            download = downloadsById[episode.id], onDownload = {}, onDownloadPrompt = { downloadPrompt = episode },
+                            menu = { close ->
+                                MenuItem("Von vorne abspielen", Icons.Outlined.RestartAlt) { close(); onPlay(summary, episode, emptyList(), true) }
+                            },
+                        )
+                    }
+                }
                 failed != null -> item(key = "error") { ErrorStateView(failed.error) { vm.retry() } }
                 state.detailPhase == LoadPhase.Loading || state.episodesPhase == LoadPhase.Loading -> items(5) {
                     SkeletonBox(
@@ -224,10 +277,11 @@ fun SeriesScreen(
                 onMarkSeries = { vm.markSeriesWatched { markAllFailed = true } },
                 onReset = { resetPrompt = it },
                 downloads = downloadItems.filter { it.record.series.slug == series.slug },
-                onDownloadSeason = { unwatchedOnly ->
-                    val list = state.currentEpisodes.filter { !unwatchedOnly || library.progress(it)?.watched != true }
-                    startDownload(summary, list, language)
+                onRefill = { start ->
+                    val refill = container.downloads.refill
+                    if (refill.isActive(series.slug)) refill.deactivate(series.slug) else refill.activate(summary, start)
                 },
+                onDelete = { deletePrompt = DeletePrompt(null, it) },
             )
             LanguageMenu(language) { vm.library.setPreferredLanguage(it, series.slug) }
         }
@@ -237,6 +291,22 @@ fun SeriesScreen(
         val item = downloadsById[episode.id]
         if (item == null) downloadPrompt = null
         else DownloadPromptDialog(episode, item, onDismiss = { downloadPrompt = null })
+    }
+    deletePrompt?.let { prompt ->
+        val which = if (prompt.watchedOnly) "Gesehene" else "Alle"
+        DeleteDownloadsDialog(
+            when (prompt.season) {
+                0 -> "$which heruntergeladenen Filme löschen?"
+                null -> "$which Downloads von „${summary.title}“ löschen?"
+                else -> "$which Downloads von Staffel ${prompt.season} löschen?"
+            },
+            container.downloads.finished(series.slug, prompt.season, prompt.watchedOnly),
+            onConfirm = {
+                if (prompt.watchedOnly) container.downloads.deleteWatched(series.slug, prompt.season)
+                else container.downloads.deleteSeries(series.slug, prompt.season)
+            },
+            onDismiss = { deletePrompt = null },
+        )
     }
     resetPrompt?.let { scope ->
         val title = when (scope) {
@@ -367,15 +437,17 @@ private fun GenreChip(name: String, onClick: (() -> Unit)?) {
 @Composable
 private fun PrimaryButton(
     last: WatchEntry?,
+    stored: Map<String, String>,
     first: EpisodeRef?,
     modifier: Modifier,
     onResume: (WatchEntry) -> Unit,
     onPlay: (EpisodeRef) -> Unit,
 ) {
+    val caughtUp = last?.let { PlaybackCoordinator.caughtUp(it, stored) }
     when {
         last != null -> AccentButton(
-            if (last.isFinished) "Nächste Folge" else "Fortsetzen · ${last.episode.code}",
-            onClick = { onResume(last) }, modifier = modifier, icon = Icons.Filled.PlayArrow, fillWidth = true,
+            if (caughtUp != null) caughtUp.label else if (last.isFinished) "Nächste Folge" else "Fortsetzen · ${last.episode.code}",
+            onClick = { onResume(last) }, modifier = modifier, icon = if (caughtUp != null) Icons.Filled.CheckCircle else Icons.Filled.PlayArrow, fillWidth = true,
         )
         first != null -> AccentButton("Abspielen · ${first.code}", onClick = { onPlay(first) }, modifier = modifier, icon = Icons.Filled.PlayArrow, fillWidth = true)
         else -> AccentButton("Abspielen", onClick = {}, modifier = modifier, icon = Icons.Filled.PlayArrow, enabled = false, fillWidth = true)
@@ -521,23 +593,24 @@ private fun SeriesMenu(
     onMarkSeries: () -> Unit,
     onReset: (ResetScope) -> Unit,
     downloads: List<DownloadItem>,
-    onDownloadSeason: (unwatchedOnly: Boolean) -> Unit,
+    onRefill: (start: EpisodeRef) -> Unit,
+    onDelete: (watchedOnly: Boolean) -> Unit,
 ) {
     val container = LocalAppContainer.current
     var open by remember { mutableStateOf(false) }
-    var confirmDeleteDownloads by remember { mutableStateOf(false) }
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val refillState by container.downloads.refill.state.collectAsStateWithLifecycle()
     val season = state.selectedSeason
-    val downloadIds = downloads.mapTo(HashSet()) { it.id }
-    val missing = state.currentEpisodes.filter { !it.isUpcoming && it.id !in downloadIds }
-    val canDownloadSeason = season != null && missing.isNotEmpty()
-    val canDownloadUnwatched = canDownloadSeason && missing.any { library.progress(it)?.watched == true } &&
-        missing.any { library.progress(it)?.watched != true }
     val released = state.currentEpisodes.filterNot { it.isUpcoming }
     val canMarkSeason = season != null && released.isNotEmpty() && !container.library.allWatched(released)
     val hasRegular = state.seasons.any { !it.isFilms }
     val seasonProgress = season != null && container.library.hasProgress(slug, season)
     val anyProgress = library.progress.isNotEmpty() && container.library.hasProgress(slug)
-    if (!canMarkSeason && !hasRegular && !seasonProgress && !anyProgress && !canDownloadSeason && downloads.isEmpty()) return
+    // Nachladen beginnt bei der ersten offenen Folge der gezeigten Staffel.
+    val refillStart = if (season == null || season == 0 || settings.refillMode == RefillMode.Off) null
+    else released.firstOrNull { library.progress(it)?.watched != true } ?: released.lastOrNull()
+    val hasWatchedDownload = downloads.any { it.isCompleted && library.progress(it.record.episode)?.watched == true }
+    if (!canMarkSeason && !hasRegular && !seasonProgress && !anyProgress && refillStart == null && downloads.isEmpty()) return
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Mehr", tint = Color.White) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = AniworldColors.SurfaceHigh) {
@@ -553,27 +626,101 @@ private fun SeriesMenu(
                 }
             }
             if (anyProgress) MenuItem("Gesamten Fortschritt zurücksetzen", Icons.Outlined.RestartAlt) { open = false; onReset(ResetScope.Series) }
-            if (canDownloadSeason) {
-                MenuItem(if (season == 0) "Alle Filme herunterladen" else "Staffel $season herunterladen", Icons.Outlined.Download) {
-                    open = false; onDownloadSeason(false)
-                }
+            if (refillStart != null) {
+                DropdownMenuItem(
+                    text = { Text("Automatisch nachladen") }, leadingIcon = { Icon(Icons.Outlined.Autorenew, null) },
+                    trailingIcon = { Checkbox(slug in refillState.series, onCheckedChange = null) },
+                    onClick = { open = false; onRefill(refillStart) },
+                )
             }
-            if (canDownloadUnwatched) {
-                MenuItem("Ungesehene Folgen herunterladen", Icons.Outlined.Download) { open = false; onDownloadSeason(true) }
+            if (hasWatchedDownload) {
+                MenuItem("Gesehene Downloads dieser Serie löschen", Icons.Outlined.Visibility) { open = false; onDelete(true) }
             }
             if (downloads.isNotEmpty()) {
-                MenuItem("Alle Downloads dieser Serie löschen", Icons.Outlined.Delete) { open = false; confirmDeleteDownloads = true }
+                MenuItem("Alle Downloads dieser Serie löschen", Icons.Outlined.Delete) { open = false; onDelete(false) }
             }
         }
     }
-    if (confirmDeleteDownloads) {
-        ConfirmDialog(
-            title = "Alle Downloads dieser Serie löschen?",
-            text = "Alle heruntergeladenen und wartenden Folgen dieser Serie werden von diesem Gerät gelöscht.",
-            confirm = "Alle Downloads löschen",
-            onConfirm = { container.downloads.delete(downloads.map { it.id }) },
-            onDismiss = { confirmDeleteDownloads = false },
-        )
+}
+
+/** „löschen“ und „laden“ über den Folgen; ein Pfeil daneben wählt zwischen allen und nur (un)gesehenen. */
+@Composable
+private fun DownloadActions(
+    slug: String,
+    state: SeriesUiState,
+    library: LibrarySnapshot,
+    settings: AppSettings,
+    items: List<DownloadItem>,
+    onLoad: (List<EpisodeRef>) -> Unit,
+    onDelete: (watchedOnly: Boolean) -> Unit,
+) {
+    val repo = LocalAppContainer.current.settings
+    val season = state.selectedSeason
+    val own = items.filter { it.record.series.slug == slug && it.record.episode.season == season }
+    val finished = own.filter { it.isCompleted }
+    val watched = finished.count { library.progress(it.record.episode)?.watched == true }
+    val taken = own.filterNot { it.phase is DownloadPhase.Failed }.mapTo(HashSet()) { it.id }
+    val released = state.currentEpisodes.filterNot { it.isUpcoming }
+    val all = released.filter { it.id !in taken }
+    val unwatched = all.filter { library.progress(it)?.watched != true }
+    if (finished.isEmpty() && all.isEmpty()) return
+    val noun = if (season == 0) "Filme" else "Folgen"
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Metrics.ScreenPadding).padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (finished.isNotEmpty()) {
+            val canSwitch = watched in 1..<finished.size
+            val watchedOnly = canSwitch && settings.deleteWatchedOnly
+            SwitchableButton(
+                "${if (watchedOnly) "Gesehene" else "Alle"} löschen", Icons.Outlined.Delete, AniworldColors.AccentPink,
+                if (canSwitch) listOf("Alle (${finished.size})", "Nur gesehene ($watched)") else emptyList(), if (watchedOnly) 1 else 0,
+                onSelect = { i -> repo.update { it.copy(deleteWatchedOnly = i == 1) } },
+            ) { onDelete(watchedOnly) }
+        } else {
+            Box(Modifier)
+        }
+        if (all.isNotEmpty()) {
+            val canSwitch = unwatched.isNotEmpty() && unwatched.size < all.size
+            val loadAll = unwatched.isEmpty() || (canSwitch && settings.loadWatchedToo)
+            val isRest = !loadAll && unwatched.size < released.size
+            SwitchableButton(
+                "${if (isRest) "Restliche" else "Alle"} ${if (finished.isEmpty()) "$noun " else ""}laden", Icons.Outlined.Download, AniworldColors.Accent,
+                if (canSwitch) listOf("Nur ungesehene (${unwatched.size})", "Alle (${all.size})") else emptyList(), if (loadAll) 1 else 0,
+                onSelect = { i -> repo.update { it.copy(loadWatchedToo = i == 1) } },
+            ) { onLoad(if (loadAll) all else unwatched) }
+        }
+    }
+}
+
+@Composable
+private fun SwitchableButton(
+    title: String, icon: ImageVector, tint: Color, options: List<String>, selected: Int, onSelect: (Int) -> Unit, onClick: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.clip(CircleShape).background(AniworldColors.SurfaceHigh), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.clickable(onClick = onClick).padding(start = 14.dp, end = if (options.isEmpty()) 14.dp else 8.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        if (options.isNotEmpty()) {
+            Box {
+                Box(Modifier.clickable { open = true }.padding(start = 6.dp, end = 12.dp, top = 11.dp, bottom = 11.dp)) {
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = "Auswahl ändern", tint = AniworldColors.TextSecondary, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(open, onDismissRequest = { open = false }, containerColor = AniworldColors.SurfaceHigh) {
+                    options.forEachIndexed { i, option ->
+                        DropdownMenuItem(
+                            text = { Text(option, color = if (i == selected) AniworldColors.Accent else Color.White) },
+                            onClick = { open = false; onSelect(i) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

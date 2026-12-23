@@ -1,5 +1,10 @@
 package io.github.emanschi.aniworldandroid.ui.update
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -202,7 +207,21 @@ private fun PatchNoteCard(entry: PatchNoteEntry) {
             Text("Version ${entry.version}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (entry.date.isNotEmpty()) Text(entry.date, color = AniworldColors.TextTertiary, style = AppFont.Caption)
         }
-        for (note in entry.notes) {
+        var expanded by rememberSaveable(entry.version) { mutableStateOf(entry.highlights.isEmpty()) }
+        for (text in entry.highlights) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Filled.Star, contentDescription = null, tint = AniworldColors.Accent, modifier = Modifier.padding(top = 3.dp).size(16.dp))
+                Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        if (entry.highlights.isNotEmpty()) {
+            Text(
+                if (expanded) "Weniger anzeigen" else "Alle ${entry.notes.size} Änderungen",
+                color = AniworldColors.Accent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 8.dp),
+            )
+        }
+        if (expanded) for (note in entry.notes) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.padding(top = 7.dp).size(7.dp).background(AniworldColors.AccentGradient, CircleShape))
                 Text(note, color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)

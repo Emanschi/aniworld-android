@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.player
 
+import io.github.emanschi.aniworldandroid.ui.settings.ErrorReportScreen
+import androidx.compose.material.icons.filled.CheckCircle
 import android.app.Activity
 import android.media.AudioManager
 import android.view.ViewGroup
@@ -114,12 +116,16 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     var interaction by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<GestureFeedback?>(null) }
     var loginOpen by remember { mutableStateOf(false) }
-    val signedIn by LocalAppContainer.current.auth.isSignedIn.collectAsStateWithLifecycle()
+    var reportOpen by remember { mutableStateOf(false) }
+    val container = LocalAppContainer.current
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val signedIn by container.auth.isSignedIn.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? Activity
     val audio = remember { context.getSystemService(AudioManager::class.java) }
-    BackHandler { if (loginOpen) loginOpen = false else if (editorOpen) editorOpen = false else onClose() }
+    BackHandler { if (reportOpen) reportOpen = false else if (loginOpen) loginOpen = false else if (editorOpen) editorOpen = false else onClose() }
 
+    LaunchedEffect(controlsVisible) { vm.setControlsVisible(controlsVisible) }
     LaunchedEffect(feedback) {
         if (feedback != null) {
             delay(800)
@@ -174,9 +180,13 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                     var left = true
                     var start = 0f
                     var moved = 0f
+                    var ignore = false
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             left = offset.x < size.width / 2
+                            // Die Ränder gehören dem System (Benachrichtigungen, Gestenleiste).
+                            val edge = 50.dp.toPx()
+                            ignore = offset.y < edge || offset.y > size.height - edge
                             moved = 0f
                             start = if (left) {
                                 activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
@@ -187,6 +197,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                             }
                         },
                         onVerticalDrag = { change, dy ->
+                            if (ignore) return@detectVerticalDragGestures
                             change.consume()
                             moved -= dy / (size.height * 0.8f)
                             val level = (start + moved).coerceIn(0f, 1f)
@@ -232,6 +243,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                 when {
                     state.error != null -> ErrorView(
                         state.error!!, vm::retry, vm::tryOtherHoster, Modifier.align(Alignment.Center),
+                        onReport = { reportOpen = true },
                         onLogin = if (state.verificationRequired && !signedIn) ({ loginOpen = true }) else null,
                     )
                     state.loading != null -> LoadingView(state.loading!!, Modifier.align(Alignment.Center))
@@ -251,8 +263,8 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
         // Überspringen, Intro-Hinweis und Countdown liegen über den Bedienelementen.
         val overlayBottom = if (controlsVisible) 110.dp else 24.dp
         when {
-            state.countdown != null -> CountdownCard(
-                state, onCancel = vm::cancelCountdown, onPlay = vm::playNextNow,
+            (state.countdown != null || state.offersNext) && !editorOpen -> NextUpCard(
+                state, onDismiss = { if (state.countdown != null) vm.cancelCountdown() else vm.hideNextUp() }, onPlay = vm::playNextNow,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = overlayBottom),
             )
             state.skipPill != null && !editorOpen -> SkipPillButton(
@@ -282,10 +294,23 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
         ) {
             IntroEditorPanel(vm, state, onClose = { editorOpen = false })
         }
+        if (state.mobileDataWarning) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+                MobileDataCard(
+                    state, settings.streamQualityCellular,
+                    onQuality = { q -> container.settings.update { it.copy(streamQualityCellular = q) } },
+                    onContinue = { vm.acceptMobileData() },
+                    onNeverAsk = { vm.acceptMobileData(dontAskAgain = true) },
+                    onLater = { vm.downloadLaterOnWifi(); onClose() },
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
         CastMessages(vm, Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
         if (loginOpen) {
             LoginScreen(onClose = { loginOpen = false }, onSignedIn = { loginOpen = false; vm.retry() })
         }
+        if (reportOpen) ErrorReportScreen(onBack = { reportOpen = false })
     }
 
     when (sheet) {
@@ -335,7 +360,7 @@ private fun CenterControls(state: PlayerUiState, vm: PlayerViewModel, touch: () 
             size = 72, iconSize = 42,
         )
         RoundIcon(Icons.Filled.Forward10, "10 Sekunden vor", { vm.seekBy(10.0); touch() }, size = 52, iconSize = 30)
-        RoundIcon(Icons.Filled.SkipNext, "Nächste Folge", { vm.playNext(); touch() }, enabled = state.hasNext)
+        RoundIcon(Icons.Filled.SkipNext, "Nächste Folge", { vm.playNextNow(); touch() }, enabled = state.hasNext)
     }
 }
 
@@ -368,7 +393,7 @@ private fun BottomBar(state: PlayerUiState, vm: PlayerViewModel, touch: () -> Un
             }
             state.currentLanguage?.let { Pill(it.shortName) { } }
             state.currentHoster?.let { Pill(it) { } }
-            Pill(if (state.customSkip != null || state.hasKnownIntro) "Intro bearbeiten" else "Intro festlegen", onEditIntro)
+            Pill(if (state.customSkip != null || state.hasKnownIntro || state.introLength != null) "Intro bearbeiten" else "Intro festlegen", onEditIntro)
             Spacer(Modifier.weight(1f))
             if (state.seasonEpisodes.size > 1) RoundIcon(Icons.AutoMirrored.Outlined.List, "Folgen", onEpisodes, size = 40, iconSize = 20)
             RoundIcon(
@@ -424,13 +449,14 @@ private fun LoadingView(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () -> Unit, modifier: Modifier, onLogin: (() -> Unit)? = null) {
+private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () -> Unit, modifier: Modifier, onReport: () -> Unit, onLogin: (() -> Unit)? = null) {
     Column(modifier.padding(horizontal = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(message, color = Color.White, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (onLogin != null) TextButton(onClick = onLogin) { Text("Mit AniWorld-Konto anmelden", color = AniworldColors.Accent) }
             TextButton(onClick = onRetry) { Text("Erneut versuchen", color = AniworldColors.Accent) }
             TextButton(onClick = onOtherHoster) { Text("Anderen Hoster", color = AniworldColors.Accent) }
+            TextButton(onClick = onReport) { Text("Melden", color = AniworldColors.TextSecondary) }
         }
     }
 }
@@ -440,6 +466,11 @@ private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () ->
 private fun OptionsSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AniworldColors.SurfaceHigh) {
         LazyColumn(Modifier.padding(bottom = 24.dp)) {
+            if (state.hasDownload) {
+                item { SheetHeader("Quelle") }
+                item { SheetRow("Download abspielen", state.playsDownload) { vm.playFromDownload(true); onDismiss() } }
+                item { SheetRow("Online streamen", !state.playsDownload) { vm.playFromDownload(false); onDismiss() } }
+            }
             if (state.languages.size > 1) {
                 item { SheetHeader("Sprache") }
                 items(state.languages) { lang ->
@@ -463,6 +494,7 @@ private fun OptionsSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: (
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EpisodesSheet(state: PlayerUiState, onPick: (EpisodeRef) -> Unit, onDismiss: () -> Unit) {
+    val library by LocalAppContainer.current.library.state.collectAsStateWithLifecycle()
     val index = state.seasonEpisodes.indexOfFirst { it.id == state.episode.id }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = index)
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AniworldColors.SurfaceHigh) {
@@ -470,7 +502,7 @@ private fun EpisodesSheet(state: PlayerUiState, onPick: (EpisodeRef) -> Unit, on
         LazyColumn(state = listState, modifier = Modifier.padding(bottom = 24.dp)) {
             items(state.seasonEpisodes, key = { it.id }) { ep ->
                 val title = ep.title.trim().ifEmpty { if (ep.season == 0) "Film ${ep.number}" else "Folge ${ep.number}" }
-                SheetRow("${ep.number}. $title", ep.id == state.episode.id, enabled = !ep.isUpcoming) { onPick(ep) }
+                SheetRow("${ep.number}. $title", ep.id == state.episode.id, enabled = !ep.isUpcoming, watched = library.progress(ep)?.watched == true) { onPick(ep) }
             }
         }
     }
@@ -482,7 +514,7 @@ private fun SheetHeader(text: String) {
 }
 
 @Composable
-private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, watched: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -497,6 +529,7 @@ private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, o
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (watched) Icon(Icons.Filled.CheckCircle, contentDescription = "Gesehen", tint = Color(0xFF43C46B), modifier = Modifier.padding(end = 10.dp).size(18.dp))
         if (selected) Icon(Icons.Filled.Check, contentDescription = "Ausgewählt", tint = AniworldColors.Accent)
     }
 }

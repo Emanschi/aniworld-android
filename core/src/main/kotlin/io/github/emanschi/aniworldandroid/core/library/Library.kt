@@ -16,6 +16,16 @@ data class EpisodeProgress(
     val updatedAt: Instant,
 ) {
     val fraction: Double get() = if (duration > 0) (position / duration).coerceIn(0.0, 1.0) else 0.0
+
+    companion object {
+        /** Ab hier gilt eine Folge als gesehen: 90 % oder weniger als eine Minute übrig. */
+        fun isFinished(position: Double, duration: Double): Boolean =
+            duration > 0 && (position / duration >= 0.9 || duration - position < 60)
+
+        /** Letzter Teil, in dem der Player die nächste Folge anbietet: 10 %, bei langen höchstens 5 Minuten. */
+        fun offersNext(position: Double, duration: Double): Boolean =
+            duration > 0 && position < duration && position / duration >= 0.9 && duration - position <= 300
+    }
 }
 
 /** Eine Zeile in „Weiterschauen“: die zuletzt geschaute Folge einer Serie (höchstens eine pro Serie). */
@@ -61,6 +71,35 @@ data class CustomSkip(
 }
 
 /**
+ * Wie weit „Intro überspringen“ bei einer Folge oder ganzen Serie springt, wenn die genauen Zeiten fehlen.
+ * Der genauere Eintrag gewinnt: Folge, dann Serie, dann [STANDARD].
+ */
+data class IntroLength(
+    val seriesSlug: String,
+    /** Beide null = gilt für die ganze Serie. */
+    val season: Int? = null,
+    val episode: Int? = null,
+    val seconds: Int,
+    val updatedAt: Instant,
+) {
+    val key: String get() = key(seriesSlug, season, episode)
+
+    companion object {
+        val RANGE = 5..300
+        const val STANDARD = 85
+
+        fun key(seriesSlug: String, season: Int? = null, episode: Int? = null): String =
+            if (season == null || episode == null) "$seriesSlug|series" else "$seriesSlug|s$season|e$episode"
+
+        /** Ganze Sekunden zwischen zwei Stellen im Video, null wenn das kein Intro sein kann. */
+        fun measured(from: Double, to: Double): Int? {
+            val length = Math.round(to - from)
+            return if (length in RANGE.first.toLong()..RANGE.last.toLong()) length.toInt() else null
+        }
+    }
+}
+
+/**
  * Lokale Bibliothek: Favoriten, „Weiterschauen“ und Fortschritt pro Folge (Logik von `LibraryStore` unter
  * iOS, ohne Speichern und Oberfläche). Nicht threadsicher; die App ruft sie nur vom Hauptthread auf.
  *
@@ -88,6 +127,10 @@ class Library(private val clock: () -> Instant = Instant::now) {
     var customSkips: Map<String, CustomSkip> = emptyMap()
         internal set
 
+    /** Eigene Intro-Dauern nach [IntroLength.key]. */
+    var introLengths: Map<String, IntroLength> = emptyMap()
+        internal set
+
     /** Serien, bei denen der Hinweis „Kein Intro hinterlegt“ aus ist (nur lokal). */
     var mutedSkipPromptSlugs: Set<String> = emptySet()
         internal set
@@ -98,6 +141,7 @@ class Library(private val clock: () -> Instant = Instant::now) {
     internal var historyClearedAt: Instant? = null
     internal var resetAt: Instant? = null
     internal var customSkipTombstones: Map<String, Instant> = emptyMap()
+    internal var introLengthTombstones: Map<String, Instant> = emptyMap()
 
     // Favoriten
 
@@ -151,7 +195,7 @@ class Library(private val clock: () -> Instant = Instant::now) {
         if (!position.isFinite() || position < 0) return
         val dur = if (duration.isFinite() && duration > 0) duration else 0.0
         val now = clock()
-        val finished = dur > 0 && (position / dur >= 0.9 || dur - position < 60)
+        val finished = EpisodeProgress.isFinished(position, dur)
         val old = progressByEpisode[episode.id] ?: EpisodeProgress(0.0, 0.0, false, now)
         val p = old.copy(
             position = position,
@@ -188,7 +232,7 @@ class Library(private val clock: () -> Instant = Instant::now) {
 
     /** Markiert alle Folgen der Staffel bis einschließlich `episode` als gesehen. */
     fun markWatchedUpTo(episode: EpisodeRef, episodes: List<EpisodeRef>, series: SeriesSummary) {
-        val targets = episodes.filter { it.season == episode.season && it.number <= episode.number }.toMutableList()
+        val targets = episodes.filter { it.season == episode.season && it.number <= episode.number && !it.isUpcoming }.toMutableList()
         if (targets.none { it.id == episode.id }) targets += episode
         markAll(targets)
         if (!hasLaterHistoryEntry(episode)) {
@@ -200,7 +244,9 @@ class Library(private val clock: () -> Instant = Instant::now) {
     }
 
     /** Markiert die Folgen als gesehen; „Weiterschauen“ zeigt dann auf die letzte davon. */
-    fun markWatched(episodes: List<EpisodeRef>, series: SeriesSummary) {
+    fun markWatched(all: List<EpisodeRef>, series: SeriesSummary) {
+        // Angekündigte Folgen kann noch niemand gesehen haben.
+        val episodes = all.filterNot { it.isUpcoming }
         if (episodes.isEmpty()) return
         markAll(episodes)
         val last = episodes.maxWith(compareBy<EpisodeRef> { it.season }.thenBy { it.number })
@@ -276,15 +322,18 @@ class Library(private val clock: () -> Instant = Instant::now) {
 
     /** Eintrag für eine Folge: erst der eigene der Folge, dann der der Staffel. */
     fun customSkip(seriesSlug: String, season: Int, episode: Int): CustomSkip? =
-        customSkips[CustomSkip.key(seriesSlug, season, episode)] ?: customSkips[CustomSkip.key(seriesSlug, season, null)]
+        listOf(episode, null).mapNotNull { customSkips[CustomSkip.key(seriesSlug, season, it)] }.firstOrNull { it.hasIntro }
 
     val customSkipList: List<CustomSkip>
-        get() = customSkips.values.sortedWith(
+        get() = customSkips.values.filter { it.hasIntro }.sortedWith(
             compareBy<CustomSkip> { it.seriesSlug }.thenBy { it.season }.thenBy { it.episode ?: -1 },
         )
 
     fun setCustomSkip(skip: CustomSkip) {
-        val stamped = skip.copy(updatedAt = clock())
+        // Outro-Zeiten werden nicht mehr angezeigt, sollen für ältere Versionen aber nicht verloren gehen.
+        val old = customSkips[skip.key]
+        val kept = if (!skip.hasOutro && old != null && old.hasOutro) skip.copy(outroStart = old.outroStart, outroEnd = old.outroEnd) else skip
+        val stamped = kept.copy(updatedAt = clock())
         customSkips = customSkips + (stamped.key to stamped)
         customSkipTombstones = customSkipTombstones - stamped.key
     }
@@ -293,6 +342,24 @@ class Library(private val clock: () -> Instant = Instant::now) {
         if (key !in customSkips) return
         customSkips = customSkips - key
         customSkipTombstones = customSkipTombstones + (key to clock())
+    }
+
+    /** Eigene Intro-Dauer: erst die der Folge, dann die der Serie. */
+    fun introLength(seriesSlug: String, season: Int, episode: Int): IntroLength? =
+        introLengths[IntroLength.key(seriesSlug, season, episode)] ?: introLengths[IntroLength.key(seriesSlug)]
+
+    val introLengthList: List<IntroLength> get() = introLengths.values.sortedBy { it.key }
+
+    fun setIntroLength(item: IntroLength) {
+        val stamped = item.copy(seconds = item.seconds.coerceIn(IntroLength.RANGE), updatedAt = clock())
+        introLengths = introLengths + (stamped.key to stamped)
+        introLengthTombstones = introLengthTombstones - stamped.key
+    }
+
+    fun removeIntroLength(key: String) {
+        if (key !in introLengths) return
+        introLengths = introLengths - key
+        introLengthTombstones = introLengthTombstones + (key to clock())
     }
 
     fun isSkipPromptMuted(seriesSlug: String): Boolean = seriesSlug in mutedSkipPromptSlugs
@@ -321,6 +388,8 @@ class Library(private val clock: () -> Instant = Instant::now) {
         historyClearedAt = null
         customSkips = emptyMap()
         customSkipTombstones = emptyMap()
+        introLengths = emptyMap()
+        introLengthTombstones = emptyMap()
         mutedSkipPromptSlugs = emptySet()
         resetAt = clock()
     }

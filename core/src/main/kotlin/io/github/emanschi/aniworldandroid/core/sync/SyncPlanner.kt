@@ -37,7 +37,7 @@ data class SyncStateSummary(
             favorites = state.favorites.size,
             history = state.history.size,
             episodesWithProgress = state.progress.values.count { it.watched || it.position > 0 },
-            customSkips = state.customSkips.size,
+            customSkips = state.customSkips.size + state.introLengths.size,
             statsSessions = stats.sessions.size,
             lastChanged = lastChanged ?: state.latestChange,
             deviceName = deviceName,
@@ -137,13 +137,14 @@ object SyncPlanner {
             if ((p.watched && !m.watched) || (!m.watched && m.position + BACKWARDS_TOLERANCE < p.position)) backwards++
         }
         val mergedSkips = merged.customSkips.map { it.key }.toSet()
+        val mergedLengths = merged.introLengths.map { it.key }.toSet()
         val mergedSessions = mergedStats.sessions.map { it.id }.toSet()
         return SyncLosses(
             favorites = local.favorites.count { it.id !in mergedFavorites },
             history = local.history.count { it.id !in mergedHistory },
             progressRemoved = removed,
             progressBackwards = backwards,
-            customSkips = local.customSkips.count { it.key !in mergedSkips },
+            customSkips = local.customSkips.count { it.key !in mergedSkips } + local.introLengths.count { it.key !in mergedLengths },
             statsSessions = localStats.sessions.count { it.id !in mergedSessions },
         )
     }
@@ -170,6 +171,7 @@ object SyncPlanner {
         val favTomb = LibraryMerge.maxDates(remote.map { it.favoriteTombstones })
         val histTomb = LibraryMerge.maxDates(remote.map { it.historyTombstones })
         val skipTomb = LibraryMerge.maxDates(remote.map { it.customSkipTombstones })
+        val lengthTomb = LibraryMerge.maxDates(remote.map { it.introLengthTombstones })
         val remoteResets = remote.mapNotNull { it.resetAt }
         val remoteCleared = remote.mapNotNull { it.historyClearedAt }
         val remoteStatsResets = remoteStats.mapNotNull { it.resetAt }
@@ -199,6 +201,8 @@ object SyncPlanner {
         for (h in local.history) if (h.id !in mergedHistory) handle(cause(histTomb[h.id], h.updatedAt), history = true)
         val mergedSkips = merged.customSkips.map { it.key }.toSet()
         for (s in local.customSkips) if (s.key !in mergedSkips) handle(cause(skipTomb[s.key], s.updatedAt))
+        val mergedLengths = merged.introLengths.map { it.key }.toSet()
+        for (l in local.introLengths) if (l.key !in mergedLengths) handle(cause(lengthTomb[l.key], l.updatedAt))
         // Fortschritt verschwindet nur durch ein Zurücksetzen (es gibt keine Löschvermerke pro Folge).
         if (losses.progressRemoved > 0) unexplainedReset = true
 
@@ -221,7 +225,7 @@ object SyncPlanner {
         val progressHits = losses.progressRemoved + losses.progressBackwards
         if (progressHits >= PROGRESS_THRESHOLD) add(SyncReason.TooMany("Folgen mit Fortschritt", progressHits))
 
-        fun items(s: LibraryState) = s.favorites.size + s.history.size + s.customSkips.size +
+        fun items(s: LibraryState) = s.favorites.size + s.history.size + s.customSkips.size + s.introLengths.size +
             s.progress.values.count { it.watched || it.position > 0 }
         if (items(local) >= WHOLESALE_MIN_ITEMS && items(merged) == 0) add(SyncReason.Wholesale)
         return out
@@ -240,7 +244,7 @@ object SyncPlanner {
         var newest = DISTANT_PAST
         for (s in states) {
             val dates = listOfNotNull(s.resetAt, s.historyClearedAt) +
-                s.favoriteTombstones.values + s.historyTombstones.values + s.customSkipTombstones.values
+                s.favoriteTombstones.values + s.historyTombstones.values + s.customSkipTombstones.values + s.introLengthTombstones.values
             for (d in dates) if (d > newest) newest = d
         }
         return newest
@@ -267,6 +271,7 @@ object SyncPlanner {
             progress = local.progress.mapValues { it.value.copy(updatedAt = base) },
             languages = local.languages.mapValues { it.value.copy(updatedAt = base) },
             customSkips = local.customSkips.map { it.copy(updatedAt = base) },
+            introLengths = local.introLengths.map { it.copy(updatedAt = base) },
         )
     }
 }

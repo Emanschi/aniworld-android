@@ -1,5 +1,8 @@
 package io.github.emanschi.aniworldandroid.ui.library
 
+import io.github.emanschi.aniworldandroid.player.CaughtUp
+import io.github.emanschi.aniworldandroid.player.PlaybackCoordinator
+import io.github.emanschi.aniworldandroid.ui.components.NewEpisodeBadge
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.core.library.WatchEntry
+import io.github.emanschi.aniworldandroid.data.FavoritesSort
 import io.github.emanschi.aniworldandroid.ui.Format
 import io.github.emanschi.aniworldandroid.ui.LocalAppContainer
 import io.github.emanschi.aniworldandroid.ui.components.EmptyStateView
@@ -65,24 +69,15 @@ import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import io.github.emanschi.aniworldandroid.ui.theme.AppFont
 import io.github.emanschi.aniworldandroid.ui.theme.Metrics
 
-private enum class FavoritesSort(val key: String, val title: String) {
-    Recent("recent", "Zuletzt hinzugefügt"),
-    Alphabetical("alphabetical", "A–Z"),
-}
-
-private const val SORT_KEY = "favoritesSort"
-
 /** Tab „Favoriten“ (Gegenstück zu `FavoritesView`). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenDownloads: () -> Unit) {
     val library = LocalAppContainer.current.library
     val snapshot by library.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    var sort by remember {
-        mutableStateOf(FavoritesSort.entries.firstOrNull { it.key == prefs.getString(SORT_KEY, null) } ?: FavoritesSort.Recent)
-    }
+    val settingsRepo = LocalAppContainer.current.settings
+    val settings by settingsRepo.state.collectAsStateWithLifecycle()
+    val sort = settings.favoritesSort
     var sortMenu by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
 
@@ -106,8 +101,7 @@ fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenDownloads: () -
                             text = { Text(option.title) },
                             leadingIcon = { if (option == sort) Icon(Icons.Filled.Check, contentDescription = null) },
                             onClick = {
-                                sort = option
-                                prefs.edit().putString(SORT_KEY, option.key).apply()
+                                settingsRepo.update { it.copy(favoritesSort = option) }
                                 sortMenu = false
                             },
                         )
@@ -136,7 +130,10 @@ fun FavoritesScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenDownloads: () -
                             Modifier.combinedClickable(onClick = { onOpenSeries(s) }, onLongClick = { menuFor = s.slug }),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            SeriesCover(s, Modifier.fillMaxWidth())
+                            Box {
+                                SeriesCover(s, Modifier.fillMaxWidth())
+                                NewEpisodeBadge(s.slug, Modifier.align(Alignment.TopStart))
+                            }
                             Text(s.title, style = AppFont.Caption, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         DropdownMenu(expanded = menuFor == s.slug, onDismissRequest = { menuFor = null }) {
@@ -162,6 +159,7 @@ fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) 
     var confirmClear by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     val history = snapshot.history
+    val caughtUp by LocalAppContainer.current.playback.caughtUp.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle("Weiterschauen") {
@@ -201,6 +199,7 @@ fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) 
                         Box {
                             HistoryRow(
                                 entry,
+                                PlaybackCoordinator.caughtUp(entry, caughtUp),
                                 Modifier.combinedClickable(onClick = { onResume(entry) }, onLongClick = { menuFor = entry.series.slug }),
                             )
                             DropdownMenu(expanded = menuFor == entry.series.slug, onDismissRequest = { menuFor = null }) {
@@ -233,7 +232,7 @@ fun HistoryScreen(onOpenSeries: (SeriesSummary) -> Unit, onResume: (WatchEntry) 
 }
 
 @Composable
-private fun HistoryRow(entry: WatchEntry, modifier: Modifier = Modifier) {
+private fun HistoryRow(entry: WatchEntry, caughtUp: CaughtUp?, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = Metrics.ScreenPadding, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -262,12 +261,16 @@ private fun HistoryRow(entry: WatchEntry, modifier: Modifier = Modifier) {
             Text(Format.relative(entry.updatedAt), color = AniworldColors.TextTertiary, style = AppFont.Caption)
             if (entry.isFinished) {
                 Row(
-                    Modifier.padding(top = 2.dp).background(AniworldColors.AccentGradient, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    Modifier.padding(top = 2.dp)
+                        .then(
+                            if (caughtUp == null) Modifier.background(AniworldColors.AccentGradient, RoundedCornerShape(50))
+                            else Modifier.background(AniworldColors.SurfaceHigh, RoundedCornerShape(50)),
+                        ).padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("Nächste Folge", color = Color.White, fontWeight = FontWeight.Bold, style = AppFont.Caption)
+                    if (caughtUp == null) Icon(Icons.Filled.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text(caughtUp?.label ?: "Nächste Folge", color = Color.White, fontWeight = FontWeight.Bold, style = AppFont.Caption)
                 }
             }
         }

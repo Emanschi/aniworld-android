@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nicht in die Android-Sicherung: Downloads (zu groß) und alles, was nur auf diesem Gerät gilt. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="downloads" />
+        <exclude domain="file" path="downloads.json" />
+        <exclude domain="file" path="download-refill.json" />
+        <exclude domain="file" path="download-covers" />
+        <exclude domain="file" path="events.json" />
+        <exclude domain="database" path="exoplayer_internal.db" />
+        <exclude domain="sharedpref" path="sync.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="downloads" />
+        <exclude domain="file" path="downloads.json" />
+        <exclude domain="file" path="download-refill.json" />
+        <exclude domain="file" path="download-covers" />
+        <exclude domain="file" path="events.json" />
+        <exclude domain="database" path="exoplayer_internal.db" />
+        <exclude domain="sharedpref" path="sync.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,5 +1,25 @@
 package io.github.emanschi.aniworldandroid.ui.settings
 
+import io.github.emanschi.aniworldandroid.core.library.IntroLength
+import io.github.emanschi.aniworldandroid.data.StreamQuality
+import io.github.emanschi.aniworldandroid.ui.Format
+import io.github.emanschi.aniworldandroid.ui.LocalAppContainer
+import io.github.emanschi.aniworldandroid.ui.components.BackBar
+import io.github.emanschi.aniworldandroid.ui.components.PickerRow
+import io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection
+import io.github.emanschi.aniworldandroid.ui.sync.SyncSettingsSection
+import io.github.emanschi.aniworldandroid.ui.update.UpdatesSection
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.NetworkCell
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Info
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,12 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.emanschi.aniworldandroid.data.AppSettings
-import io.github.emanschi.aniworldandroid.data.LibraryRepository
-import io.github.emanschi.aniworldandroid.data.SettingsRepository
-import io.github.emanschi.aniworldandroid.ui.appViewModel
 import io.github.emanschi.aniworldandroid.ui.components.LargeTitle
 import io.github.emanschi.aniworldandroid.ui.components.RowDivider
 import io.github.emanschi.aniworldandroid.ui.components.SettingsRow
@@ -49,14 +64,6 @@ import io.github.emanschi.aniworldandroid.ui.components.StepperRow
 import io.github.emanschi.aniworldandroid.ui.components.SwitchRow
 import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 
-class SettingsViewModel(private val settingsRepo: SettingsRepository, private val library: LibraryRepository) : ViewModel() {
-    val settings = settingsRepo.state
-
-    fun update(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
-    fun clearHistory() = library.clearHistory()
-    fun resetAll() = library.resetAll()
-}
-
 /** Verschiebt ein Element um eins nach oben (-1) oder unten (+1). */
 internal fun <T> List<T>.moved(index: Int, by: Int): List<T> {
     val target = index + by
@@ -64,8 +71,64 @@ internal fun <T> List<T>.moved(index: Int, by: Int): List<T> {
     return toMutableList().also { it.add(target, it.removeAt(index)) }
 }
 
+/** Unterseiten der Einstellungen. */
+enum class SettingsPage(val title: String) {
+    Account("AniWorld-Konto"), Playback("Wiedergabe & Intro"), Language("Sprache & Hoster"), Data("Qualität & mobile Daten"),
+    Cast("Chromecast"), Downloads("Downloads"), Sync("Synchronisierung"), Stats("Statistik & Verlauf"), Notifications("Mitteilungen"),
+    Updates("Updates & Neuigkeiten"), Info("Info & Lizenzen"),
+}
+
+/** Übersicht der Einstellungen. */
 @Composable
-fun SettingsScreen(
+fun SettingsScreen(onOpenPage: (SettingsPage) -> Unit, onOpenReport: () -> Unit) {
+    val container = LocalAppContainer.current
+    val settings by container.settings.state.collectAsStateWithLifecycle()
+    val signedIn by container.auth.isSignedIn.collectAsStateWithLifecycle()
+    val sync by container.sync.state.collectAsStateWithLifecycle()
+    val used by container.downloads.usedBytes.collectAsStateWithLifecycle()
+
+    @Composable
+    fun Page(page: SettingsPage, icon: ImageVector, value: String? = null) =
+        SettingsRow(page.title, icon = icon, value = value, chevron = true, onClick = { onOpenPage(page) })
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        LargeTitle("Einstellungen")
+        SettingsSection(null) { Page(SettingsPage.Account, Icons.Outlined.AccountCircle, if (signedIn) "Angemeldet" else null) }
+        SettingsSection("Schauen") {
+            Page(SettingsPage.Playback, Icons.Outlined.PlayCircle)
+            RowDivider()
+            Page(SettingsPage.Language, Icons.Outlined.Language)
+            RowDivider()
+            Page(SettingsPage.Data, Icons.Outlined.NetworkCell, settings.streamQualityCellular.title.substringBefore(" ("))
+            RowDivider()
+            Page(SettingsPage.Cast, Icons.Outlined.Cast)
+        }
+        SettingsSection("Downloads & Daten") {
+            Page(SettingsPage.Downloads, Icons.Outlined.Download, Format.bytes(used))
+            RowDivider()
+            Page(SettingsPage.Sync, Icons.Outlined.CloudSync, if (sync.isConfigured) "An" else "Aus")
+            RowDivider()
+            Page(SettingsPage.Stats, Icons.Outlined.BarChart)
+        }
+        SettingsSection("App") {
+            Page(SettingsPage.Notifications, Icons.Outlined.Notifications)
+            RowDivider()
+            Page(SettingsPage.Updates, Icons.Outlined.NewReleases, container.updates.version)
+            RowDivider()
+            SettingsRow("Tutorial ansehen", icon = Icons.Outlined.School, onClick = container.tutorial::replay)
+            RowDivider()
+            SettingsRow("Fehler melden", icon = Icons.Outlined.BugReport, chevron = true, onClick = onOpenReport)
+            RowDivider()
+            Page(SettingsPage.Info, Icons.Outlined.Info)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun SettingsPageScreen(
+    page: SettingsPage,
+    onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenCustomSkips: () -> Unit,
     onOpenLogin: () -> Unit,
@@ -73,122 +136,163 @@ fun SettingsScreen(
     onOpenDownloads: () -> Unit,
     onOpenStats: () -> Unit,
 ) {
-    val vm = appViewModel { SettingsViewModel(it.settings, it.library) }
-    val s by vm.settings.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var confirmClearHistory by remember { mutableStateOf(false) }
-    var confirmReset by remember { mutableStateOf(false) }
-    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        LargeTitle("Einstellungen")
-
-        val auth = io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.auth
-        val signedIn by auth.isSignedIn.collectAsStateWithLifecycle()
-        SettingsSection(
-            "AniWorld-Konto",
-            "Optional: Solange Streams bei dir ohne Anmeldung funktionieren, brauchst du kein Konto. Verlangt aniworld.to " +
-                "eine Sicherheitsprüfung, lassen sich Streams mit einem kostenlosen Konto direkt ohne Prüfung abrufen.",
-        ) {
-            SettingsRow(
-                "Status",
-                icon = Icons.Outlined.AccountCircle,
-                trailing = {
-                    Text(
-                        if (signedIn) "Angemeldet" else "Nicht angemeldet",
-                        color = if (signedIn) AniworldColors.Success else AniworldColors.TextSecondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-            )
-            RowDivider()
-            if (signedIn) {
-                SettingsRow("Abmelden", color = AniworldColors.AccentPink, onClick = auth::signOut)
-            } else {
-                SettingsRow("Bei aniworld.to anmelden", color = AniworldColors.Accent, chevron = true, onClick = onOpenLogin)
-            }
-        }
-
-        SettingsSection("Sprachpriorität", "Mit den Pfeilen änderst du die Reihenfolge. Die oberste Sprache wird bevorzugt.") {
-            s.languagePriority.forEachIndexed { i, lang ->
-                if (i > 0) RowDivider()
-                SettingsRow(lang.displayName, icon = Icons.Outlined.Language, trailing = {
-                    MoveButtons(i, s.languagePriority.size) { by -> vm.update { it.copy(languagePriority = it.languagePriority.moved(i, by)) } }
-                })
-            }
-        }
-        SettingsSection("Hosterpriorität", "Fällt ein Hoster aus, wird automatisch der nächste versucht.") {
-            s.hosterPriority.forEachIndexed { i, hoster ->
-                if (i > 0) RowDivider()
-                SettingsRow(hoster, icon = Icons.Outlined.Dns, trailing = {
-                    MoveButtons(i, s.hosterPriority.size) { by -> vm.update { it.copy(hosterPriority = it.hosterPriority.moved(i, by)) } }
-                })
-            }
-        }
-        SettingsSection(
-            "Wiedergabe",
-            "Blendet bei Intro und Outro einen Sprung-Button ein. Die Zeiten legst du selbst fest – im Player für eine Folge " +
-                "oder die ganze Staffel („Eigene Intro-Zeiten“); sie bleiben auf deinem Gerät. Ohne eigene Zeiten wird der " +
-                "manuelle Sprung verwendet. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.",
-        ) {
-            SwitchRow("Nächste Folge automatisch abspielen", s.autoplayNext, { v -> vm.update { it.copy(autoplayNext = v) } })
-            RowDivider()
-            StepperRow("Countdown", s.autoplayCountdown, 3..20) { v -> vm.update { it.copy(autoplayCountdown = v) } }
-            RowDivider()
-            SwitchRow("Intro & Outro überspringen", s.enableSkipDetection, { v -> vm.update { it.copy(enableSkipDetection = v) } })
-            if (s.enableSkipDetection) {
-                SwitchRow("Intro automatisch überspringen", s.autoSkipIntro, { v -> vm.update { it.copy(autoSkipIntro = v) } }, indent = true)
-                SwitchRow("Outro automatisch überspringen", s.autoSkipEnding, { v -> vm.update { it.copy(autoSkipEnding = v) } }, indent = true)
-                if (s.autoplayNext) {
-                    SwitchRow(
-                        "Nach dem Outro direkt zur nächsten Folge", s.autoNextOnOutro,
-                        { v -> vm.update { it.copy(autoNextOnOutro = v) } }, indent = true,
-                    )
+    val container = LocalAppContainer.current
+    Column(Modifier.fillMaxSize()) {
+        BackBar(page.title, onBack)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            when (page) {
+                SettingsPage.Account -> AccountPage(onOpenLogin)
+                SettingsPage.Playback -> PlaybackPage(onOpenCustomSkips)
+                SettingsPage.Language -> LanguagePage()
+                SettingsPage.Data -> MobileDataPage()
+                SettingsPage.Cast -> {
+                    val s by container.settings.state.collectAsStateWithLifecycle()
+                    CastSettingsSection(s.castReceiverAppId) { id -> container.settings.update { it.copy(castReceiverAppId = id) } }
                 }
+                SettingsPage.Downloads -> DownloadsSettingsSection(onOpenDownloads)
+                SettingsPage.Sync -> SyncSettingsSection(container.sync)
+                SettingsPage.Stats -> StatsPage(onOpenStats)
+                SettingsPage.Notifications -> NotificationsSettingsSection()
+                SettingsPage.Updates -> UpdatesSection(container.updates, onOpenPatchNotes)
+                SettingsPage.Info -> InfoPage(onOpenLicenses)
             }
-            RowDivider()
-            StepperRow("Manueller Intro-Sprung", s.introSkipSeconds, 30..150, step = 5) { v -> vm.update { it.copy(introSkipSeconds = v) } }
-            RowDivider()
-            SettingsRow("Eigene Intro-Zeiten", icon = Icons.Outlined.ContentCut, chevron = true, onClick = onOpenCustomSkips)
-            RowDivider()
-            SwitchRow("Streams prüfen", s.verifyStreams, { v -> vm.update { it.copy(verifyStreams = v) } })
         }
-        CastSettingsSection(s.castReceiverAppId) { id -> vm.update { it.copy(castReceiverAppId = id) } }
-        SettingsSection("Statistik") {
-            SettingsRow("Statistiken", icon = androidx.compose.material.icons.Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
-        }
-        io.github.emanschi.aniworldandroid.ui.sync.SyncSettingsSection(io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.sync)
-        io.github.emanschi.aniworldandroid.ui.downloads.DownloadsSettingsSection(onOpenDownloads)
-        NotificationsSettingsSection()
-        SettingsSection("Daten") {
-            SettingsRow("Verlauf löschen", color = AniworldColors.AccentPink, onClick = { confirmClearHistory = true })
-            RowDivider()
-            SettingsRow("Alles zurücksetzen", color = AniworldColors.AccentPink, onClick = { confirmReset = true })
-        }
-        io.github.emanschi.aniworldandroid.ui.update.UpdatesSection(
-            io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.updates, onOpenPatchNotes,
-        )
-        SettingsSection(
-            "Info",
-            "Diese App ist eine Android-Portierung von aniworld-cli (dxmoc) und aniworld-ios und steht wie das Original unter " +
-                "der GPL-3.0. Sie hostet keine Inhalte, sondern verlinkt ausschließlich auf Streams von aniworld.to. Für die " +
-                "Inhalte sind allein die jeweiligen Anbieter verantwortlich.",
-        ) {
-            SettingsRow("Fehler melden", icon = Icons.Outlined.BugReport, onClick = { open("${LicenseCatalog.SOURCE_URL}/issues") })
-            RowDivider()
-            SettingsRow("Lizenzen & rechtliche Hinweise", icon = Icons.Outlined.Description, chevron = true, onClick = onOpenLicenses)
-            RowDivider()
-            SettingsRow("Originalprojekt auf GitHub", icon = Icons.Outlined.Link, onClick = { open("https://github.com/dxmoc/aniworld-cli") })
-        }
-        Spacer(Modifier.height(24.dp))
     }
+}
 
+@Composable
+private fun AccountPage(onOpenLogin: () -> Unit) {
+    val container = LocalAppContainer.current
+    val auth = container.auth
+    val signedIn by auth.isSignedIn.collectAsStateWithLifecycle()
+    SettingsSection(
+        "AniWorld-Konto",
+        "Optional: Solange Streams und Downloads bei dir ohne Anmeldung funktionieren, brauchst du kein Konto. Verlangt aniworld.to " +
+            "eine Sicherheitsprüfung, lassen sich Streams und Downloads mit einem kostenlosen Konto direkt ohne Prüfung abrufen.",
+    ) {
+        SettingsRow(
+            "Status",
+            icon = Icons.Outlined.AccountCircle,
+            trailing = {
+                Text(
+                    if (signedIn) "Angemeldet" else "Nicht angemeldet",
+                    color = if (signedIn) AniworldColors.Success else AniworldColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+        )
+        RowDivider()
+        if (signedIn) {
+            SettingsRow("Abmelden", color = AniworldColors.AccentPink, onClick = auth::signOut)
+        } else {
+            SettingsRow("Bei aniworld.to anmelden", color = AniworldColors.Accent, chevron = true, onClick = onOpenLogin)
+        }
+    }
+}
+
+@Composable
+private fun LanguagePage() {
+    val repo = LocalAppContainer.current.settings
+    val s by repo.state.collectAsStateWithLifecycle()
+    SettingsSection("Sprachpriorität", "Mit den Pfeilen änderst du die Reihenfolge. Die oberste Sprache wird bevorzugt.") {
+        s.languagePriority.forEachIndexed { i, lang ->
+            if (i > 0) RowDivider()
+            SettingsRow(lang.displayName, icon = Icons.Outlined.Language, trailing = {
+                MoveButtons(i, s.languagePriority.size) { by -> repo.update { it.copy(languagePriority = it.languagePriority.moved(i, by)) } }
+            })
+        }
+    }
+    SettingsSection("Hosterpriorität", "Fällt ein Hoster aus, wird automatisch der nächste versucht.") {
+        s.hosterPriority.forEachIndexed { i, hoster ->
+            if (i > 0) RowDivider()
+            SettingsRow(hoster, icon = Icons.Outlined.Dns, trailing = {
+                MoveButtons(i, s.hosterPriority.size) { by -> repo.update { it.copy(hosterPriority = it.hosterPriority.moved(i, by)) } }
+            })
+        }
+    }
+}
+
+@Composable
+private fun PlaybackPage(onOpenCustomSkips: () -> Unit) {
+    val repo = LocalAppContainer.current.settings
+    val s by repo.state.collectAsStateWithLifecycle()
+    SettingsSection(
+        "Wiedergabe",
+        "Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten " +
+            "legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Ohne eigene Zeiten springt der " +
+            "Knopf ${IntroLength.STANDARD} Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.",
+    ) {
+        SwitchRow("Nächste Folge automatisch abspielen", s.autoplayNext, { v -> repo.update { it.copy(autoplayNext = v) } })
+        if (s.autoplayNext) {
+            RowDivider()
+            StepperRow("Countdown", s.autoplayCountdown, 3..20) { v -> repo.update { it.copy(autoplayCountdown = v) } }
+        }
+        RowDivider()
+        SwitchRow("„Intro überspringen“ anzeigen", s.enableSkipDetection, { v -> repo.update { it.copy(enableSkipDetection = v) } })
+        if (s.enableSkipDetection) {
+            SwitchRow("Intro automatisch überspringen", s.autoSkipIntro, { v -> repo.update { it.copy(autoSkipIntro = v) } }, indent = true)
+        }
+        RowDivider()
+        SettingsRow("Eigene Intro-Zeiten", icon = Icons.Outlined.ContentCut, chevron = true, onClick = onOpenCustomSkips)
+        RowDivider()
+        SwitchRow("Streams prüfen", s.verifyStreams, { v -> repo.update { it.copy(verifyStreams = v) } })
+    }
+}
+
+@Composable
+private fun MobileDataPage() {
+    val repo = LocalAppContainer.current.settings
+    val s by repo.state.collectAsStateWithLifecycle()
+    val option = { q: StreamQuality -> "${q.title} · ${q.perHour}" }
+    SettingsSection(
+        "Mobile Daten",
+        "Begrenzt die Streaming-Qualität, getrennt für WLAN und mobile Daten; die Umschaltung greift auch während der Wiedergabe. " +
+            "Das Limit wirkt nur bei Streams mit mehreren Qualitätsstufen (HLS). Bei einigen Hostern gibt es nur eine Qualität (MP4), " +
+            "dort lässt sich der Datenverbrauch nicht begrenzen. Die GB-Angaben sind Richtwerte. Ein als getaktet markiertes WLAN " +
+            "(z. B. ein Hotspot) zählt wie mobile Daten. Ist „Nur im WLAN herunterladen“ aus, fragt die App vor Downloads über " +
+            "mobile Daten nach und bietet „Später im WLAN laden“ an.",
+    ) {
+        PickerRow("Streaming im WLAN", s.streamQualityWiFi, StreamQuality.entries, { it.title }, option) { v -> repo.update { it.copy(streamQualityWiFi = v) } }
+        RowDivider()
+        PickerRow("Streaming mobil", s.streamQualityCellular, StreamQuality.entries, { it.title }, option) { v -> repo.update { it.copy(streamQualityCellular = v) } }
+        RowDivider()
+        SwitchRow("Warnen bei mobilen Daten", s.warnOnCellularStreaming, { v -> repo.update { it.copy(warnOnCellularStreaming = v) } })
+        RowDivider()
+        SwitchRow("Nur im WLAN herunterladen", s.downloadOnlyOnWiFi, { v -> repo.update { it.copy(downloadOnlyOnWiFi = v) } })
+    }
+}
+
+@Composable
+private fun StatsPage(onOpenStats: () -> Unit) {
+    val container = LocalAppContainer.current
+    var confirmClearHistory by remember { mutableStateOf(false) }
+    var confirmResetStats by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    SettingsSection("Statistik") {
+        SettingsRow("Statistiken ansehen", icon = Icons.Outlined.BarChart, chevron = true, onClick = onOpenStats)
+    }
+    SettingsSection("Löschen") {
+        SettingsRow("Verlauf löschen", color = AniworldColors.AccentPink, onClick = { confirmClearHistory = true })
+        RowDivider()
+        SettingsRow("Statistik zurücksetzen", color = AniworldColors.AccentPink, onClick = { confirmResetStats = true })
+        RowDivider()
+        SettingsRow("Alles zurücksetzen", color = AniworldColors.AccentPink, onClick = { confirmReset = true })
+    }
+    if (confirmResetStats) {
+        ConfirmDialog(
+            title = "Statistik zurücksetzen?",
+            text = "Alle gespeicherten Statistiken werden gelöscht, bei aktiver Synchronisierung auch auf deinen anderen Geräten.",
+            confirm = "Statistik zurücksetzen",
+            onConfirm = container.stats::reset,
+            onDismiss = { confirmResetStats = false },
+        )
+    }
     if (confirmClearHistory) {
         ConfirmDialog(
             title = "Verlauf löschen?",
             text = "Die Liste „Weiterschauen“ wird geleert. Der Fortschritt der einzelnen Folgen bleibt erhalten.",
             confirm = "Verlauf löschen",
-            onConfirm = vm::clearHistory,
+            onConfirm = container.library::clearHistory,
             onDismiss = { confirmClearHistory = false },
         )
     }
@@ -197,9 +301,25 @@ fun SettingsScreen(
             title = "Alles zurücksetzen?",
             text = "Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.",
             confirm = "Alles zurücksetzen",
-            onConfirm = vm::resetAll,
+            onConfirm = { container.library.resetAll(); container.log.clear() },
             onDismiss = { confirmReset = false },
         )
+    }
+}
+
+@Composable
+private fun InfoPage(onOpenLicenses: () -> Unit) {
+    val context = LocalContext.current
+    fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+    SettingsSection(
+        "Info",
+        "Diese App ist eine Android-Portierung von aniworld-cli (dxmoc) und aniworld-ios und steht wie das Original unter " +
+            "der GPL-3.0. Sie hostet keine Inhalte, sondern verlinkt ausschließlich auf Streams von aniworld.to. Für die " +
+            "Inhalte sind allein die jeweiligen Anbieter verantwortlich.",
+    ) {
+        SettingsRow("Lizenzen & rechtliche Hinweise", icon = Icons.Outlined.Description, chevron = true, onClick = onOpenLicenses)
+        RowDivider()
+        SettingsRow("Originalprojekt auf GitHub", icon = Icons.Outlined.Link, onClick = { open("https://github.com/dxmoc/aniworld-cli") })
     }
 }
 

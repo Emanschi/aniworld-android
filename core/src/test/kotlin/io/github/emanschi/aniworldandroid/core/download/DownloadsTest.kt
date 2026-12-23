@@ -41,7 +41,7 @@ class DownloadsTest {
     fun jsonRoundTrip() {
         val records = listOf(DownloadRecord(a, ep(a, 1, 2), StreamLanguage.GermanSub, Instant.ofEpochSecond(1_700_000_000)))
         assertEquals(records, DownloadsJson.decode(DownloadsJson.encode(records)))
-        assertTrue(DownloadsJson.decode("kaputt").isEmpty())
+        assertEquals(null, DownloadsJson.decode("kaputt"))
         val headers = mapOf("Referer" to "https://example.org/", "User-Agent" to "UA")
         assertEquals(headers, DownloadsJson.decodeHeaders(DownloadsJson.encodeHeaders(headers)))
     }

@@ -84,17 +84,23 @@ class CastStreamProxy(private val downloads: DownloadRepository) {
 
     // ---- Öffentliche Adressen ----
 
+    /** „http://<ip>:<port>“ des laufenden Servers, null ohne WLAN oder wenn er steht. */
+    val origin: String?
+        get() {
+            val port = server?.takeIf { !it.isClosed }?.localPort ?: return null
+            return wifiIPv4Address()?.let { "http://$it:$port" }
+        }
+
     /**
      * WLAN-Adresse, die der Empfänger für [source] abrufen kann. [cached] = aus den Downloads.
      * `null` ohne WLAN-IPv4-Adresse oder wenn der Server nicht läuft.
      */
     fun publicUrl(source: String, headers: Map<String, String>, cached: Boolean): String? {
-        val port = server?.takeIf { !it.isClosed }?.localPort ?: return null
+        val origin = origin ?: return null
         if (!CastProxyRules.isHttp(source)) return null
-        val ip = wifiIPv4Address() ?: return null
         val token = register(if (cached) Entry.Cached else Entry.Remote(headers))
         val kind = if (cached) CastProxyRules.KIND_CACHED else CastProxyRules.KIND_REMOTE
-        return CastProxyRules.proxyUrl("http://$ip:$port", token, kind, source)
+        return CastProxyRules.proxyUrl(origin, token, kind, source)
     }
 
     private fun register(entry: Entry): String {

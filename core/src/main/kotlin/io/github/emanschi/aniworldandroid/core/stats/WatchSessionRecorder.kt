@@ -14,14 +14,17 @@ import java.util.UUID
  * - Eine Sitzung beginnt beim ersten Tick echter Wiedergabe und endet beim Folgenwechsel, beim Schließen,
  *   wenn die App in den Hintergrund geht, beim Neuladen (Hoster/Sprache) oder nach über 10 Minuten Pause.
  * - Sitzungen unter 30 Sekunden werden verworfen.
+ * - Eine Folge gilt erst als ganz geschaut, wenn der größte Teil wirklich lief ([EpisodeWatchProgress]).
  *
  * @param record speichert eine Sitzung (gleiche id ersetzt); `final` = false bei Zwischenständen.
+ * @param sessions bisherige Sitzungen, damit auch gestern angefangene Folgen zählen.
  * @param streak aktueller Streak, um eine Verlängerung zu erkennen.
  */
 class WatchSessionRecorder(
     private val deviceId: String,
     private val record: (session: WatchSession, final: Boolean) -> Unit,
     private val streak: () -> WatchStreak,
+    private val sessions: () -> List<WatchSession> = { emptyList() },
 ) {
     data class Context(
         val series: SeriesSummary,
@@ -39,15 +42,20 @@ class WatchSessionRecorder(
         var rateSeconds: Double = 0.0,
         var skippedSeconds: Double = 0.0,
         var checkpointedSeconds: Double = 0.0,
+        var bytesWifi: Long = 0,
+        var bytesCellular: Long = 0,
     )
 
     private var context: Context? = null
     private var open: Open? = null
     private var lastTickAt: Instant? = null
     private var duration = 0.0
-    private var maxFraction = 0.0
-    private var endedNaturally = false
+    private var progress = EpisodeWatchProgress()
     private var completionStored = false
+
+    /** Geladen, solange noch keine Sitzung offen war (Anfangspuffer); gehört zur nächsten. */
+    private var pendingWifi = 0L
+    private var pendingCellular = 0L
 
     /** Wird aufgerufen, wenn diese Folge heute zum Streak-Tag gemacht hat; mit der neuen Streak-Länge. */
     var onStreakExtended: ((Int) -> Unit)? = null
@@ -57,8 +65,10 @@ class WatchSessionRecorder(
         val sameEpisode = this.context?.episode?.id == context.episode.id
         finish()
         if (!sameEpisode) {
-            maxFraction = 0.0
-            endedNaturally = false
+            val e = context.episode
+            progress = EpisodeWatchProgress(
+                EpisodeWatchProgress.earlierSeconds(sessions(), context.series.slug, e.season, e.number),
+            )
             completionStored = false
         }
         this.context = context
@@ -70,24 +80,35 @@ class WatchSessionRecorder(
     fun clear() {
         finish()
         context = null
-        maxFraction = 0.0
-        endedNaturally = false
+        progress = EpisodeWatchProgress()
         completionStored = false
+        pendingWifi = 0
+        pendingCellular = 0
     }
 
-    fun tick(now: Instant, position: Double, duration: Double, isPlaying: Boolean, rate: Double) {
+    /**
+     * @param remote der Fernseher spielt; sein Stand kommt seltener, längere Lücken sind also in Ordnung, wenn die
+     * Position mit der Uhr weitergelaufen ist.
+     */
+    fun tick(now: Instant, position: Double, duration: Double, isPlaying: Boolean, rate: Double, remote: Boolean = false) {
         if (context == null) return
-        if (duration > 0) {
-            this.duration = duration
-            maxFraction = maxOf(maxFraction, (position / duration).coerceIn(0.0, 1.0))
-        }
+        if (duration > 0) this.duration = duration
         val delta = lastTickAt?.let { Duration.between(it, now).toMillis() / 1000.0 } ?: 0.0
+        progress.tick(
+            position, duration,
+            elapsed = if (remote || delta <= MAX_TICK_GAP) delta else 0.0,
+            rate = rate, isPlaying = isPlaying, tolerance = if (remote) 3.0 else 1.0,
+        )
         lastTickAt = now
         if (!isPlaying) return
         open?.let { o ->
             if (Duration.between(o.lastPlayingAt, now).seconds > MAX_PAUSE_SECONDS) finish(o.lastPlayingAt)
         }
-        val o = open ?: Open(startedAt = now, lastPlayingAt = now).also { open = it }
+        val o = open ?: Open(startedAt = now, lastPlayingAt = now, bytesWifi = pendingWifi, bytesCellular = pendingCellular).also {
+            open = it
+            pendingWifi = 0
+            pendingCellular = 0
+        }
         if (delta > 0 && delta <= MAX_TICK_GAP) {
             o.watchedSeconds += delta
             o.rateSeconds += delta * maxOf(rate, 0.0)
@@ -97,16 +118,27 @@ class WatchSessionRecorder(
         checkpointIfNeeded()
     }
 
+    /** Beim Streamen geladene Bytes seit dem letzten Aufruf. */
+    fun addBytes(bytes: Long, cellular: Boolean) {
+        if (bytes <= 0 || context == null) return
+        val o = open
+        when {
+            o != null -> if (cellular) o.bytesCellular += bytes else o.bytesWifi += bytes
+            cellular -> pendingCellular += bytes
+            else -> pendingWifi += bytes
+        }
+    }
+
     /** Durch einen Sprung (Intro/Outro) übersprungene Sekunden. */
     fun noteSkipped(seconds: Double) {
         if (seconds <= 0 || seconds >= 3600) return
+        progress.noteSkipped(seconds)
         open?.let { it.skippedSeconds += seconds }
     }
 
     /** Das Video lief bis zum Ende. */
     fun markEnded() {
-        endedNaturally = true
-        maxFraction = 1.0
+        progress.markEnded()
         storeCompletionIfNeeded()
     }
 
@@ -128,7 +160,7 @@ class WatchSessionRecorder(
 
     /** Sobald die Folge als ganz geschaut gilt, wird gespeichert, damit der Streak sofort zählt. */
     private fun storeCompletionIfNeeded() {
-        if (completionStored || !(endedNaturally || maxFraction >= COMPLETED_FRACTION)) return
+        if (completionStored || !progress.isCompleted) return
         val o = open ?: return
         if (o.watchedSeconds < MIN_SECONDS) return
         completionStored = true
@@ -155,10 +187,12 @@ class WatchSessionRecorder(
             watchedSeconds = o.watchedSeconds,
             playbackRate = if (o.watchedSeconds > 0) o.rateSeconds / o.watchedSeconds else 1.0,
             episodeDuration = duration,
-            completed = endedNaturally || maxFraction >= COMPLETED_FRACTION,
+            completed = progress.isCompleted,
             skippedSeconds = o.skippedSeconds,
             wasOffline = c.offline,
             deviceId = deviceId,
+            bytesWifi = if (c.offline) null else o.bytesWifi,
+            bytesCellular = if (c.offline) null else o.bytesCellular,
         )
     }
 
@@ -166,7 +200,6 @@ class WatchSessionRecorder(
         const val MAX_PAUSE_SECONDS = 10 * 60L
         const val MIN_SECONDS = 30.0
         private const val MAX_TICK_GAP = 2.0
-        private const val COMPLETED_FRACTION = 0.9
         private const val CHECKPOINT_SECONDS = 60.0
     }
 }

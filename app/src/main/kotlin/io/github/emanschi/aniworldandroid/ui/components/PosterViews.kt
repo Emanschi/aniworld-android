@@ -1,5 +1,12 @@
 package io.github.emanschi.aniworldandroid.ui.components
 
+import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
+import io.github.emanschi.aniworldandroid.player.CaughtUp
+import io.github.emanschi.aniworldandroid.ui.LocalAppContainer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -40,7 +47,10 @@ import io.github.emanschi.aniworldandroid.ui.theme.Metrics
 @Composable
 fun PosterCard(series: SeriesSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SeriesCover(series, Modifier.fillMaxWidth())
+        Box {
+            SeriesCover(series, Modifier.fillMaxWidth())
+            NewEpisodeBadge(series.slug, Modifier.align(Alignment.TopStart))
+        }
         Text(
             series.title,
             style = AppFont.Caption,
@@ -49,6 +59,21 @@ fun PosterCard(series: SeriesSummary, onClick: () -> Unit, modifier: Modifier = 
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** Markierung am Cover eines Favoriten mit neuen Folgen, seit er zuletzt offen war. */
+@Composable
+fun NewEpisodeBadge(slug: String, modifier: Modifier = Modifier) {
+    val container = LocalAppContainer.current
+    val entries by container.episodeWatcher.entries.collectAsStateWithLifecycle()
+    val library by container.library.state.collectAsStateWithLifecycle()
+    val count = container.episodeWatcher.newEpisodeCount(slug, entries, library)
+    if (count == 0) return
+    Text(
+        if (count == 1) "Neue Folge" else "$count neue Folgen",
+        fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1,
+        modifier = modifier.padding(6.dp).background(AniworldColors.AccentGradient, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 /** Waagerechte Reihe von Postern mit Überschrift. */
@@ -83,6 +108,8 @@ fun ContinueCard(
     modifier: Modifier = Modifier,
     width: Dp = 260.dp,
     onLongClick: (() -> Unit)? = null,
+    caughtUp: CaughtUp? = null,
+    onInfo: (() -> Unit)? = null,
 ) {
     Box(
         modifier
@@ -96,7 +123,14 @@ fun ContinueCard(
                 .matchParentSize()
                 .background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
         )
-        Box(
+        if (onInfo != null) {
+            IconButton(onClick = onInfo, modifier = Modifier.align(Alignment.TopStart).size(48.dp)) {
+                Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Info, contentDescription = "Zur Serie ${entry.series.title}", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        if (caughtUp == null) Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp)
@@ -111,7 +145,7 @@ fun ContinueCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(entry.series.title, style = AppFont.Caption.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(continueSubtitle(entry), style = AppFont.Caption.copy(fontWeight = FontWeight.Normal), color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+            Text(continueSubtitle(entry, caughtUp), style = AppFont.Caption.copy(fontWeight = FontWeight.Normal), color = Color.White.copy(alpha = 0.75f), maxLines = 1)
         }
         ProgressBar(
             if (entry.isFinished) 1.0 else entry.fraction,
@@ -120,7 +154,8 @@ fun ContinueCard(
     }
 }
 
-internal fun continueSubtitle(entry: WatchEntry): String {
+internal fun continueSubtitle(entry: WatchEntry, caughtUp: CaughtUp? = null): String {
+    if (caughtUp != null) return caughtUp.label
     if (entry.isFinished) return "Nächste Folge nach ${entry.episode.code}"
     val remaining = Format.remaining(entry.remaining)
     return if (remaining.isEmpty()) entry.episode.code else "${entry.episode.code} · $remaining"

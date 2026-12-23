@@ -1,5 +1,8 @@
 package io.github.emanschi.aniworldandroid.notify
 
+import io.github.emanschi.aniworldandroid.core.json.SafeFile
+import io.github.emanschi.aniworldandroid.data.LibrarySnapshot
+import kotlinx.coroutines.flow.update
 import android.content.Context
 import io.github.emanschi.aniworldandroid.core.AniworldService
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
@@ -39,23 +42,26 @@ class EpisodeWatcher(
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val _entries = MutableStateFlow(load())
+    val entries: StateFlow<Map<String, EpisodeSnapshot>> = _entries.asStateFlow()
+
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
     private val _lastCheckAt = MutableStateFlow(prefs.getLong(KEY_LAST_CHECK, 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli))
     val lastCheckAt: StateFlow<Instant?> = _lastCheckAt.asStateFlow()
 
-    /** Beim App-Start: prüft, wenn die letzte automatische Prüfung länger als 30 Minuten her ist. */
+    /** Beim App-Start: prüft, wenn die letzte automatische Prüfung lange genug her ist. */
     suspend fun runIfDue() {
-        if (!settings.current.notifyNewEpisodes) return
+        val interval = if (settings.current.notifyNewEpisodes) ACTIVE_INTERVAL_MILLIS else QUIET_INTERVAL_MILLIS
         val last = prefs.getLong(KEY_LAST_AUTO_RUN, 0)
-        if (System.currentTimeMillis() - last < ACTIVE_INTERVAL_MILLIS) return
+        if (System.currentTimeMillis() - last < interval) return
         runAuto()
     }
 
     /** Automatischer Lauf (Hintergrund oder App-Start). */
     suspend fun runAuto() {
         prefs.edit().putLong(KEY_LAST_AUTO_RUN, System.currentTimeMillis()).apply()
-        if (settings.current.notifyNewEpisodes) checkNow()
+        checkNow()
     }
 
     /** Startet [checkNow], unabhängig vom aufrufenden Screen. */
@@ -82,9 +88,9 @@ class EpisodeWatcher(
     private suspend fun check(): Int {
         val favorites = library.state.value.favorites
         val slugs = favorites.map { it.series.slug }.toSet()
-        val snapshots = load().filterKeys { it in slugs }.toMutableMap()
+        change { all -> all.filterKeys { it in slugs } }
         val batch = favorites
-            .sortedBy { snapshots[it.series.slug]?.checkedAt ?: Instant.EPOCH }
+            .sortedBy { entries.value[it.series.slug]?.checkedAt ?: Instant.EPOCH }
             .take(MAX_SERIES_PER_RUN)
         var total = 0
         try {
@@ -93,7 +99,7 @@ class EpisodeWatcher(
                 val series = favorite.series
                 val result = try {
                     val detail = service.seriesDetail(series.slug)
-                    EpisodeCheck.check(snapshots[series.slug], detail.seasons.map { it.number }, Instant.now()) { season ->
+                    EpisodeCheck.check(entries.value[series.slug], detail.seasons.map { it.number }, Instant.now()) { season ->
                         service.episodes(series.slug, season)
                     }
                 } catch (e: CancellationException) {
@@ -101,14 +107,18 @@ class EpisodeWatcher(
                 } catch (_: Exception) {
                     null
                 } ?: continue
-                snapshots[series.slug] = result.snapshot
+                // Während des Ladens kann die Serie geöffnet worden sein: die Markierung aus dem jetzigen Stand nehmen.
+                change { all ->
+                    val unseen = (all[series.slug]?.unseen.orEmpty() + result.newEpisodes.map { it.id }).distinct()
+                    all + (series.slug to result.snapshot.copy(unseen = unseen))
+                }
                 if (result.newEpisodes.isNotEmpty()) {
                     total += result.newEpisodes.size
-                    notify(series, result.newEpisodes)
+                    if (settings.current.notifyNewEpisodes) notify(series, result.newEpisodes)
                 }
             }
         } finally {
-            save(snapshots)
+            save(entries.value)
         }
         return total
     }
@@ -124,20 +134,35 @@ class EpisodeWatcher(
         Notifier.post(appContext, Notifier.CHANNEL_EPISODES, "new-episodes-${series.slug}", title, body, series)
     }
 
+    /** Ungesehene neue Folgen eines Favoriten, seit seine Seite zuletzt offen war. */
+    fun newEpisodeCount(slug: String, entries: Map<String, EpisodeSnapshot>, library: LibrarySnapshot): Int {
+        val ids = entries[slug]?.unseen?.ifEmpty { null } ?: return 0
+        return if (library.isFavorite(slug)) ids.count { library.progress[it]?.watched != true } else 0
+    }
+
+    /** Die Serie wurde geöffnet: Markierung entfernen. */
+    fun markSeen(slug: String) {
+        if (entries.value[slug]?.unseen.isNullOrEmpty()) return
+        change { all -> all[slug]?.let { all + (slug to it.copy(unseen = emptyList())) } ?: all }
+        scope.launch { save(entries.value) }
+    }
+
+    private fun change(transform: (Map<String, EpisodeSnapshot>) -> Map<String, EpisodeSnapshot>) = _entries.update(transform)
+
     private fun load(): Map<String, EpisodeSnapshot> =
         runCatching { EpisodeCheck.decode(file.readText()) }.getOrDefault(emptyMap())
 
+    @Synchronized
     private fun save(entries: Map<String, EpisodeSnapshot>) {
-        runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(EpisodeCheck.encode(entries))
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-        }
+        runCatching { SafeFile.write(file, EpisodeCheck.encode(entries)) }
     }
 
     private companion object {
         const val MAX_SERIES_PER_RUN = 30
         const val ACTIVE_INTERVAL_MILLIS = 30 * 60 * 1000L
+
+        /** Ohne Mitteilungen geht es nur um die Markierung am Cover, das spart Anfragen. */
+        const val QUIET_INTERVAL_MILLIS = 3 * 60 * 60 * 1000L
         const val KEY_LAST_CHECK = "episodeWatcher.lastCheckAt"
         const val KEY_LAST_AUTO_RUN = "episodeWatcher.lastAutoRunAt"
     }

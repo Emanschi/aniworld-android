@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.core.notify
 
+import io.github.emanschi.aniworldandroid.core.json.ModelJson
+import io.github.emanschi.aniworldandroid.core.json.ModelJson.strings
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
 import io.github.emanschi.aniworldandroid.core.json.ModelJson.date
 import io.github.emanschi.aniworldandroid.core.json.ModelJson.obj
@@ -16,7 +18,12 @@ import java.time.Instant
  * Lokaler Stand einer Favoriten-Serie (Gegenstück zu `EpisodeSnapshotEntry`): Staffelnummer (0 = Filme)
  * auf Anzahl erschienener Folgen. `-1` heißt: Staffel bekannt, Anzahl nicht erfasst.
  */
-data class EpisodeSnapshot(val counts: Map<Int, Int>, val checkedAt: Instant)
+data class EpisodeSnapshot(
+    val counts: Map<Int, Int>,
+    val checkedAt: Instant,
+    /** Neue Folgen (IDs), seit die Serie zuletzt geöffnet wurde; für die Markierung am Cover. */
+    val unseen: List<String> = emptyList(),
+)
 
 /** Vergleich einer Serie mit ihrem letzten Stand (Logik aus `EpisodeWatcher.checkSeries`). */
 object EpisodeCheck {
@@ -51,7 +58,8 @@ object EpisodeCheck {
             counts[number] = episodes.size
         }
         for (number in seasonNumbers) if (number !in counts) counts[number] = -1
-        return Result(EpisodeSnapshot(counts, now), found)
+        val unseen = (previous?.unseen.orEmpty() + found.map { it.id }).distinct()
+        return Result(EpisodeSnapshot(counts, now, unseen), found)
     }
 
     // ---- JSON (Datei `episode-watch.json`, wird nicht synchronisiert) ----
@@ -61,6 +69,7 @@ object EpisodeCheck {
             put(slug, buildJsonObject {
                 put("counts", buildJsonObject { entry.counts.forEach { (k, v) -> put(k.toString(), v) } })
                 putDate("checkedAt", entry.checkedAt)
+                if (entry.unseen.isNotEmpty()) put("unseen", ModelJson.strings(entry.unseen))
             })
         }
     }.toString()
@@ -74,7 +83,7 @@ object EpisodeCheck {
                 val count = (v as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
                 season to count
             }.toMap()
-            slug to EpisodeSnapshot(counts, o.date("checkedAt") ?: Instant.EPOCH)
+            slug to EpisodeSnapshot(counts, o.date("checkedAt") ?: Instant.EPOCH, o.strings("unseen"))
         }.toMap()
     }
 }
