@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.cast
 
+import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
+import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
 import android.content.Context
 import io.github.emanschi.aniworldandroid.core.cast.CastProtocol
 import io.github.emanschi.aniworldandroid.core.cast.CastProtocol.MediaStatus
@@ -45,7 +47,7 @@ data class CastSource(val url: String, val headers: Map<String, String>, val cac
  * Eine Chromecast-Sitzung aus dem Player heraus (Gegenstück zu `CastController.swift`). Solange sie
  * aktiv ist, pausiert der lokale Player und die Bedienung geht an den Fernseher.
  */
-class CastController(context: Context, private val proxy: CastStreamProxy) {
+class CastController(context: Context, private val proxy: CastStreamProxy, private val log: EventLog) {
     val discovery = CastDiscovery(context)
 
     private val _state = MutableStateFlow(CastUiState())
@@ -63,6 +65,11 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
     private var mediaLoaded = false
     private var lastVolumeSetAt = 0L
     private var volumeJob: Job? = null
+    private var loadJob: Job? = null
+
+    /** Was auf dem Fernseher läuft, um es neu zu laden, wenn das Handy im WLAN eine andere Adresse bekommt. */
+    private data class Media(val source: CastSource, val title: String, val subtitle: String?, val imageUrl: String?, val origin: String? = null)
+    private var media: Media? = null
 
     val isActive get() = _state.value.isActive
 
@@ -80,6 +87,11 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
             onMediaStatus = ::mediaStatusChanged
             onNotice = { text -> _state.update { it.copy(notice = text) } }
             onVolume = { level, _ -> receiverVolumeChanged(level) }
+            onConnectionLost = {
+                log.add(LogStep.CastReconnecting)
+                _state.update { it.copy(isBuffering = true) }
+            }
+            onReconnected = { reloadIfAddressChanged() }
             onControlChannel = { available -> _state.update { it.copy(usesCustomReceiver = available) } }
         }
         client = newClient
@@ -89,6 +101,7 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
                 when (s) {
                     is CastClient.State.Failed -> fail(s.message.ifEmpty { "Die Verbindung zum Fernseher ist abgebrochen." })
                     CastClient.State.Idle -> if (isActive && mediaLoaded) end(notify = true)
+                    CastClient.State.Connected -> log.add(LogStep.CastConnected)
                     else -> Unit
                 }
             }
@@ -100,8 +113,13 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
     /** Schickt eine (neue) Folge an den laufenden Empfänger. */
     fun load(source: CastSource, title: String, subtitle: String?, imageUrl: String?, startTime: Double) {
         val current = client ?: return
-        scope.launch {
-            val url = withContext(Dispatchers.IO) {
+        mediaLoaded = false
+        media = Media(source, title, subtitle, imageUrl)
+        _state.update { it.copy(isBuffering = true, isPaused = false, position = startTime, duration = null) }
+        current.forgetMedia()
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            val url = withContext(proxyDispatcher) {
                 runCatching { proxy.start() }.getOrElse { return@withContext Result.failure<String?>(it) }
                 Result.success(proxy.publicUrl(source.url, source.headers, source.cached))
             }
@@ -113,12 +131,23 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
                 fail("Kein WLAN gefunden. Handy und Fernseher müssen im selben WLAN sein.")
                 return@launch
             }
-            mediaLoaded = false
-            _state.update { it.copy(isBuffering = true, position = startTime, duration = null) }
+            media = media?.copy(origin = withContext(proxyDispatcher) { proxy.origin })
             current.load(
                 CastProtocol.LoadRequest(proxied, CastProxyRules.contentType(source.url), title, subtitle, imageUrl, startTime, autoplay = true),
             )
         }
+    }
+
+    /**
+     * Der Fernseher kennt nach einem WLAN-Wechsel nur die alte Adresse des Handys: die neue geben und an derselben
+     * Stelle weiter. false, wenn sie gleich geblieben ist.
+     */
+    private fun reloadIfAddressChanged(): Boolean {
+        val m = media ?: return false
+        val old = m.origin ?: return false
+        if (proxy.origin == old) return false
+        load(m.source, m.title, m.subtitle, m.imageUrl, _state.value.position)
+        return true
     }
 
     fun stop() {
@@ -189,7 +218,11 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
                     it.copy(phase = CastUiState.Phase.Active, isPaused = status.playerState == "PAUSED", isBuffering = false)
                 }
             }
-            "BUFFERING" -> _state.update { it.copy(isBuffering = true) }
+            "BUFFERING" -> {
+                // Der Fernseher hat die Folge und lädt sie: Das ist kein Verbinden mehr.
+                mediaLoaded = true
+                _state.update { it.copy(phase = CastUiState.Phase.Active, isBuffering = true) }
+            }
             else -> {
                 _state.update { it.copy(isBuffering = false) }
                 when (status.idleReason) {
@@ -199,6 +232,7 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
                         return
                     }
                     "ERROR" -> {
+                        if (reloadIfAddressChanged()) return
                         fail("Der Fernseher konnte diesen Stream nicht abspielen. Versuch einen anderen Hoster.")
                         return
                     }
@@ -215,6 +249,7 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
     private fun fail(message: String) {
         val last = _state.value.position
         val wasActive = isActive
+        log.addError(LogStep.CastFailed, null)
         teardown()
         _state.value = CastUiState(error = message)
         if (wasActive) onEnded?.invoke(last)
@@ -237,10 +272,17 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
             it.onNotice = null
             it.onVolume = null
             it.onControlChannel = null
+            it.onConnectionLost = null
+            it.onReconnected = null
             it.release()
         }
         volumeJob?.cancel()
+        loadJob?.cancel()
+        loadJob = null
+        media = null
         mediaLoaded = false
+        // Den Server im WLAN braucht jetzt niemand mehr.
+        if (old != null) CoroutineScope(proxyDispatcher).launch { runCatching { proxy.stop() } }
     }
 
     /** Player wird geschlossen: Fernseher stoppen und alles freigeben. */
@@ -253,7 +295,10 @@ class CastController(context: Context, private val proxy: CastStreamProxy) {
         _state.value = CastUiState()
         discovery.stop()
         scope.cancel()
-        // Der Proxy läuft nur, solange ein Player offen ist.
-        Thread { runCatching { proxy.stop() } }.start()
+    }
+
+    private companion object {
+        /** Starten und Stoppen des Proxys strikt nacheinander, auch wenn zwei Player ineinander übergehen. */
+        val proxyDispatcher = Dispatchers.IO.limitedParallelism(1)
     }
 }

@@ -1,5 +1,9 @@
 package io.github.emanschi.aniworldandroid.ui.series
 
+import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
+import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
+import java.time.Duration
+import java.time.Instant
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.emanschi.aniworldandroid.core.AniworldService
@@ -37,18 +41,59 @@ data class SeriesUiState(
         }
 }
 
-/** Gegenstück zu `SeriesDetailViewModel` (ohne Offline-Ansicht, die kommt mit den Downloads). */
+/** Gegenstück zu `SeriesDetailViewModel`. */
 class SeriesViewModel(
     private val service: AniworldService,
     val library: LibraryRepository,
     private val series: SeriesSummary,
     private val stats: StatsRepository,
+    private val log: EventLog,
+    private val onSeen: () -> Unit,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SeriesUiState())
     val state = _state.asStateFlow()
     private var seasonJob: Job? = null
 
+    private var loadedAt: Instant = Instant.EPOCH
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing = _refreshing.asStateFlow()
+
     init { load() }
+
+    /** Zurück auf der Seite: nach längerer Pause neu laden, nach einem Fehler gleich. */
+    fun refreshIfStale() {
+        if (Duration.between(loadedAt, Instant.now()) > Duration.ofMinutes(30) && loadedAt != Instant.EPOCH) refresh()
+        else if (_state.value.detailPhase is LoadPhase.Failed) load()
+    }
+
+    /** Neu laden, ohne das Gezeigte zu verstecken; scheitert es, bleibt der alte Stand stehen. */
+    fun refresh() {
+        if (_refreshing.value) return
+        if (_state.value.detail == null) return load()
+        _refreshing.value = true
+        viewModelScope.launch {
+            try {
+                val detail = service.seriesDetail(series.slug)
+                val season = _state.value.selectedSeason
+                val episodes = season?.let { service.episodes(series.slug, it) }
+                _state.update {
+                    // Andere Staffeln werden beim Antippen frisch geladen.
+                    val map = if (season != null && episodes != null) mapOf(season to episodes) else emptyMap()
+                    it.copy(detail = detail, detailPhase = LoadPhase.Loaded, episodesBySeason = map, episodesPhase = LoadPhase.Loaded)
+                }
+                // Während des Ladens kann eine andere Staffel gewählt worden sein.
+                _state.value.selectedSeason?.takeIf { it != season }?.let(::selectSeason)
+                loadedAt = Instant.now()
+                onSeen()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.addError(LogStep.SeriesFailed, e)
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
 
     /** Die beste bekannte Zusammenfassung (Cover und Beschreibung aus der Serienseite ergänzt). */
     fun summary(): SeriesSummary {
@@ -65,6 +110,8 @@ class SeriesViewModel(
             try {
                 val detail = service.seriesDetail(series.slug)
                 _state.update { it.copy(detail = detail, detailPhase = LoadPhase.Loaded) }
+                loadedAt = Instant.now()
+                onSeen()
                 stats.noteSeries(detail)
                 library.refreshCover(summary())
                 val numbers = detail.seasons.map { it.number }
@@ -74,6 +121,7 @@ class SeriesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                log.addError(LogStep.SeriesFailed, e)
                 _state.update { it.copy(detailPhase = LoadPhase.Failed(e)) }
             }
         }
@@ -103,6 +151,7 @@ class SeriesViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                log.addError(LogStep.SeriesFailed, e)
                 _state.update { if (it.selectedSeason == number) it.copy(episodesPhase = LoadPhase.Failed(e)) else it }
             }
         }

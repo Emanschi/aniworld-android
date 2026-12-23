@@ -151,6 +151,7 @@ fun ErrorStateView(error: Throwable, modifier: Modifier = Modifier, retry: (() -
         if (retry != null) {
             AccentButton("Erneut versuchen", onClick = retry, icon = Icons.Filled.Refresh, modifier = Modifier.padding(top = 4.dp))
         }
+        io.github.emanschi.aniworldandroid.ui.settings.ReportErrorButton()
     }
 }
 

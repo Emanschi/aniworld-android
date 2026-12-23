@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { container.episodeWatcher.runIfDue() }
         RefreshWorker.schedule(this, container.settings)
         container.sync.onForeground()
+        container.downloads.resumeInterrupted()
+        container.downloads.refill.refillAllIfDue()
     }
 
     override fun onNewIntent(intent: Intent) {

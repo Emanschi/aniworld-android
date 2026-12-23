@@ -34,8 +34,10 @@ object LibraryJson {
         put("historyTombstones", dates(lib.historyTombstones))
         lib.historyClearedAt?.let { putDate("historyClearedAt", it) }
         lib.resetAt?.let { putDate("resetAt", it) }
-        put("customSkips", JsonArray(lib.customSkipList.map(::encodeSkip)))
+        put("customSkips", JsonArray(lib.customSkips.values.sortedBy { it.key }.map(::encodeSkip)))
         put("customSkipTombstones", dates(lib.customSkipTombstones))
+        put("introLengths", JsonArray(lib.introLengthList.map(::encodeIntroLength)))
+        put("introLengthTombstones", dates(lib.introLengthTombstones))
         put("mutedSkipPromptSlugs", ModelJson.strings(lib.mutedSkipPromptSlugs.sorted()))
     }.toString()
 
@@ -55,9 +57,21 @@ object LibraryJson {
             resetAt = o.date("resetAt")
             customSkips = o.objects("customSkips").mapNotNull(::decodeSkip).associateBy { it.key }
             customSkipTombstones = readDates(o.obj("customSkipTombstones"))
+            introLengths = o.objects("introLengths").mapNotNull(::decodeIntroLength).associateBy { it.key }
+            introLengthTombstones = readDates(o.obj("introLengthTombstones"))
             mutedSkipPromptSlugs = o.strings("mutedSkipPromptSlugs").toSet()
         }
     }
+
+    /** Anzahl der gelesenen Einträge pro Schlüssel; weniger als in der Datei heißt, dass welche kaputt waren. */
+    fun entryCounts(lib: Library): Map<String, Int> = mapOf(
+        "favorites" to lib.favorites.size,
+        "history" to lib.history.size,
+        "progress" to lib.progressByEpisode.size,
+        "languages" to lib.languageBySlug.size,
+        "customSkips" to lib.customSkips.size,
+        "introLengths" to lib.introLengths.size,
+    )
 
     fun encodeFavorite(f: FavoriteEntry): JsonObject = buildJsonObject {
         put("series", ModelJson.encode(f.series))
@@ -118,6 +132,20 @@ object LibraryJson {
             o.double("introStart"), o.double("introEnd"), o.double("outroStart"), o.double("outroEnd"),
             o.date("updatedAt") ?: Instant.EPOCH,
         )
+    }
+
+    fun encodeIntroLength(l: IntroLength): JsonObject = buildJsonObject {
+        put("seriesSlug", l.seriesSlug)
+        l.season?.let { put("season", it) }
+        l.episode?.let { put("episode", it) }
+        put("seconds", l.seconds)
+        putDate("updatedAt", l.updatedAt)
+    }
+
+    fun decodeIntroLength(o: JsonObject): IntroLength? {
+        val slug = o.str("seriesSlug") ?: return null
+        val seconds = o.int("seconds") ?: return null
+        return IntroLength(slug, o.int("season"), o.int("episode"), seconds, o.date("updatedAt") ?: return null)
     }
 
     private fun dates(map: Map<String, Instant>): JsonObject = JsonObject(map.mapValues { JsonPrimitive(StatsJson.encodeDate(it.value)) })

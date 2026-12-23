@@ -97,9 +97,9 @@ class CalendarViewModel(private val service: AniworldService, val library: Libra
 @Composable
 fun CalendarScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
     val vm = appViewModel { CalendarViewModel(it.service, it.library) }
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
-    var onlyMine by remember { mutableStateOf(prefs.getBoolean(ONLY_MINE_KEY, false)) }
+    val settingsRepo = io.github.emanschi.aniworldandroid.ui.LocalAppContainer.current.settings
+    val settings by settingsRepo.state.collectAsStateWithLifecycle()
+    val onlyMine = settings.calendarOnlyMine
     val library by vm.library.state.collectAsStateWithLifecycle()
     val allDays by vm.days.collectAsStateWithLifecycle()
     val phase by vm.phase.collectAsStateWithLifecycle()
@@ -108,8 +108,7 @@ fun CalendarScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar("Kalender", onBack) {
             IconButton(onClick = {
-                onlyMine = !onlyMine
-                prefs.edit { putBoolean(ONLY_MINE_KEY, onlyMine) }
+                settingsRepo.update { it.copy(calendarOnlyMine = !it.calendarOnlyMine) }
             }) {
                 Icon(
                     if (onlyMine) Icons.Filled.Stars else Icons.Outlined.StarOutline,
@@ -165,7 +164,6 @@ fun CalendarScreen(onBack: () -> Unit, onOpenSeries: (SeriesSummary) -> Unit) {
     }
 }
 
-private const val ONLY_MINE_KEY = "calendarOnlyMine"
 
 @Composable
 private fun EntryRow(entry: CalendarEntry, onClick: () -> Unit) {

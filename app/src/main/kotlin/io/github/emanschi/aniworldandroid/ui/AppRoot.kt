@@ -1,5 +1,16 @@
 package io.github.emanschi.aniworldandroid.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import io.github.emanschi.aniworldandroid.ui.settings.ErrorReportScreen
+import io.github.emanschi.aniworldandroid.ui.settings.SettingsPage
+import io.github.emanschi.aniworldandroid.ui.settings.SettingsPageScreen
+import io.github.emanschi.aniworldandroid.ui.sync.StorageDamageDialog
+import io.github.emanschi.aniworldandroid.ui.sync.SyncConflictDialog
+import io.github.emanschi.aniworldandroid.ui.sync.SyncOnboardingDialog
+import io.github.emanschi.aniworldandroid.ui.tutorial.TutorialScreen
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -79,6 +90,10 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 /** Routen und Argumente der Navigation. */
 object Routes {
     const val LICENSES = "licenses"
+    const val SETTINGS_PAGE = "settings/{page}"
+    const val REPORT = "report"
+
+    fun settings(page: SettingsPage) = "settings/${page.name}"
     const val LICENSE = "licenses/{index}"
     const val CUSTOM_SKIPS = "custom-skips"
     const val LOGIN = "login"
@@ -122,15 +137,28 @@ fun AppRoot(container: AppContainer) {
         var patchNotes by remember { mutableStateOf(container.updates.consumePatchNotes(container.hadLibraryBefore)) }
         val updateCheck by container.updates.check.collectAsStateWithLifecycle()
         val postponed by container.updates.postponed.collectAsStateWithLifecycle()
-        patchNotes?.let { PatchNotesDialog(it) { patchNotes = null } }
-        (updateCheck as? UpdateManager.CheckState.Available)?.update
-            ?.takeIf { patchNotes == null && it.version != postponed }
-            ?.let { UpdateDialog(container.updates, it) }
-        // Abgleich: Rückfrage bei Konflikten, sonst einmal der Hinweis auf die Einrichtung.
+        val tutorial by container.tutorial.pending.collectAsStateWithLifecycle()
         val syncState by container.sync.state.collectAsStateWithLifecycle()
-        syncState.conflict?.let { io.github.emanschi.aniworldandroid.ui.sync.SyncConflictDialog(container.sync, it) }
-        if (syncState.showOnboarding && syncState.conflict == null && patchNotes == null && updateCheck !is UpdateManager.CheckState.Available) {
-            io.github.emanschi.aniworldandroid.ui.sync.SyncOnboardingDialog(container.sync)
+        val playbackNotice by container.playback.notice.collectAsStateWithLifecycle()
+        val downloadNotice by container.downloads.notice.collectAsStateWithLifecycle()
+        val update = (updateCheck as? UpdateManager.CheckState.Available)?.update?.takeIf { it.version != postponed }
+        // Immer nur eine Meldung auf einmal, das Wichtigste zuerst.
+        val conflict = syncState.conflict
+        val damage = syncState.damage
+        val notes = patchNotes
+        val playback = playbackNotice
+        val download = downloadNotice
+        val sync = syncState.notice
+        when {
+            damage != null -> StorageDamageDialog(container.sync, damage)
+            conflict != null -> SyncConflictDialog(container.sync, conflict)
+            playback != null -> NoticeDialog(playback.title, playback.message, container.playback::clearNotice)
+            download != null -> NoticeDialog("Downloads", download, container.downloads::clearNotice)
+            sync != null -> NoticeDialog("Synchronisierung", sync, container.sync::dismissNotice)
+            notes != null -> PatchNotesDialog(notes) { patchNotes = null }
+            tutorial != null -> Unit // liegt über der App, siehe unten
+            update != null -> UpdateDialog(container.updates, update)
+            syncState.showOnboarding -> SyncOnboardingDialog(container.sync) { nav.navigate(Routes.settings(SettingsPage.Sync)) }
         }
         val backStack by nav.currentBackStackEntryAsState()
         var currentTab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -153,7 +181,11 @@ fun AppRoot(container: AppContainer) {
                 nav.navigate(Routes.STATS)
             }
         }
+        Box(Modifier.fillMaxSize()) {
+        val showsTutorial = tutorial != null && notes == null && damage == null && conflict == null
         Scaffold(
+            // Screenreader sollen während des Tutorials nicht in die App dahinter geraten.
+            modifier = if (showsTutorial) Modifier.clearAndSetSemantics { } else Modifier,
             containerColor = AniworldColors.Background,
             bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
         ) { padding ->
@@ -164,6 +196,7 @@ fun AppRoot(container: AppContainer) {
                             onOpenSeries = openSeries,
                             onResume = container.playback::resume,
                             onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
+                            onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
                         )
                     }
                     composable(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
@@ -188,7 +221,13 @@ fun AppRoot(container: AppContainer) {
                     composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries, onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) }) }
                     composable(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
                     composable(Tab.Settings.route) {
-                        SettingsScreen(
+                        SettingsScreen(onOpenPage = { nav.navigate(Routes.settings(it)) }, onOpenReport = { nav.navigate(Routes.REPORT) })
+                    }
+                    composable(Routes.REPORT) { ErrorReportScreen(onBack = { nav.popBackStack() }) }
+                    composable(Routes.SETTINGS_PAGE) { entry ->
+                        SettingsPageScreen(
+                            page = SettingsPage.entries.firstOrNull { it.name == entry.arguments?.getString("page") } ?: SettingsPage.Info,
+                            onBack = { nav.popBackStack() },
                             onOpenLicenses = { nav.navigate(Routes.LICENSES) },
                             onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
                             onOpenLogin = { nav.navigate(Routes.LOGIN) },
@@ -221,7 +260,20 @@ fun AppRoot(container: AppContainer) {
                 }
             }
         }
+            tutorial?.takeIf { showsTutorial }?.let { TutorialScreen(it, container.tutorial::finish) }
+        }
     }
+}
+
+@Composable
+private fun NoticeDialog(title: String, message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AniworldColors.SurfaceHigh,
+        title = { Text(title, color = Color.White) },
+        text = { Text(message, color = AniworldColors.TextSecondary) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = AniworldColors.Accent) } },
+    )
 }
 
 @Composable

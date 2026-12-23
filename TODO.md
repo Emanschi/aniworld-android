@@ -52,7 +52,7 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
 
 - [x] **2.1** Design-System (Farben, Typografie, Cover-Bild mit Coil, Komponenten) und Navigation
   (untere Leiste wie iOS).
-- [x] **2.2** Bibliothek und Einstellungen (Speicherung lokal, DataStore/JSON). Dabei die iOS-Tests für
+- [x] **2.2** Bibliothek und Einstellungen (Speicherung lokal, SharedPreferences/JSON). Dabei die iOS-Tests für
   alte gespeicherte JSON-Daten (`EpisodeRef` ohne `isUpcoming`, `SeriesDetail` ohne `ageRating`) portieren.
 - [x] **2.3** Startseite.
 - [x] **2.4** Suche und Entdecken (Genre-Filter, A–Z).
@@ -79,3 +79,19 @@ Je Punkt: Code + die passenden Tests und Fixtures aus `Tests/AniworldKitTests` d
   Lizenzen-Ansicht (Katalog mit allen Einträgen aus `THIRD_PARTY_NOTICES.md`, Texte aus
   `app/src/main/assets/licenses/`).
 - [x] **3.8** App-Icon.
+
+## Version 0.2.0 – Stand der iOS-App 0.6.2
+
+Auf Wunsch des Users alles in einem Update (ein Branch, ein PR).
+
+- [x] **4.1** Sicheres Speichern, tägliche Sicherung, Wiederherstellung bei beschädigten Dateien, Backup-Regeln.
+- [x] **4.2** Gesehen-Regel nach wirklich geschauter Zeit, nächste Folge staffelübergreifend, „Alles gesehen“.
+- [x] **4.3** Sync über WebDAV, Export und Import als Datei (statt der Google-Drive-API).
+- [x] **4.4** Einstellungen und Intro-Dauer mit abgleichen.
+- [x] **4.5** Player: Angebot der nächsten Folge, Intro-Dauer, Quelle wählen, Qualität und Hinweis bei mobilen Daten.
+- [x] **4.6** Downloads: Nachladen, gezieltes Löschen, Hoster-Wechsel, Cover offline.
+- [x] **4.7** Chromecast: neu verbinden, Lautstärketasten.
+- [x] **4.8** Startseite, Einstellungsseiten, Fehlerbericht, Tutorial, Markierung neuer Folgen.
+
+Bewusst nicht übernommen, weil es nur iOS betrifft: Sideload-Ablauf-Erinnerung und eigener Download-Ordner
+(Android behält die Downloads bei Updates).

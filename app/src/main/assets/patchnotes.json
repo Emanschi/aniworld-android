@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.2.0",
+    "date": "23.12.2026",
+    "highlights": [
+      "Synchronisierung jetzt auch über deinen eigenen Online-Speicher (WebDAV, z. B. Nextcloud) oder als Datei.",
+      "Automatisch nachladen: Die nächsten Folgen einer Serie liegen immer offline bereit.",
+      "Weniger Datenverbrauch: eigene Streaming-Qualität für mobile Daten, mit Hinweis vor dem Start.",
+      "Einstellungen neu sortiert, dazu ein kurzes Tutorial zum Ausprobieren."
+    ],
+    "notes": [
+      "Synchronisierung über WebDAV: Adresse, Benutzername und App-Passwort eintragen, fertig. Das Passwort liegt verschlüsselt auf deinem Handy.",
+      "Daten als Datei exportieren und auf einem anderen Gerät importieren, z. B. über Google Drive, wenn dort kein Ordner wählbar ist.",
+      "Einstellungen werden mit synchronisiert; Gerätesachen wie die Uhrzeit der Erinnerung bleiben, wo sie hingehören.",
+      "Tägliche automatische Sicherung auf dem Gerät. Ist eine Datei beschädigt, bietet die App die Wiederherstellung an.",
+      "Automatisch nachladen: Gesehene Folgen werden gelöscht, die nächsten im WLAN geladen. Einstellbar unter Downloads und im Menü der Serie.",
+      "Downloads gezielt löschen: nur gesehene oder alle, für alles, eine Serie oder eine Staffel, mit Angabe des belegten Platzes.",
+      "Schlägt ein Download fehl, versucht die App von selbst einen anderen Hoster. Bei wenig Speicherplatz gibt es einen Hinweis.",
+      "Unterbrochene Downloads laufen nach einem Neustart der App von selbst weiter.",
+      "Cover heruntergeladener Serien sind auch ohne Internet da, und die Serienseite zeigt offline deine Downloads.",
+      "Beim Abspielen aus den Downloads werden fehlende Folgen nicht mehr stillschweigend übersprungen.",
+      "Eigene Streaming-Qualität für WLAN und mobile Daten sowie ein Hinweis vor dem Streamen ohne WLAN.",
+      "Im Player zwischen Download und Online-Stream wechseln.",
+      "Die nächste Folge wird gegen Ende angeboten; der Countdown startet erst, wenn die Folge zu Ende ist.",
+      "Eine Folge gilt erst als gesehen, wenn du sie wirklich geschaut hast, nicht schon nach dem Vorspulen.",
+      "Intro-Dauer pro Serie oder Folge festlegen oder im Player messen, wenn das Intro immer woanders beginnt. Outro-Zeiten entfallen dafür.",
+      "„Weiterschauen“ zeigt, wenn du alles gesehen hast oder die nächste Folge noch nicht erschienen ist.",
+      "Wischgesten im Player reagieren nicht mehr am oberen und unteren Rand, wo Android seine eigenen Gesten hat.",
+      "Chromecast verbindet sich nach Aussetzern von selbst neu, und die Lautstärketasten regeln den Fernseher.",
+      "Markierung am Cover von Favoriten, wenn es neue Folgen gibt.",
+      "Startseite mit direktem Weg zu den Downloads und kleiner Fehlermeldung statt leerer Seite; sie lädt nach einer Pause von selbst neu.",
+      "Serienseite zum Aktualisieren nach unten ziehen.",
+      "„Fehler melden“ erstellt einen Bericht, den du vorher ansehen und selbst abschicken kannst.",
+      "Einstellungen in übersichtliche Seiten aufgeteilt; Statistik lässt sich einzeln zurücksetzen.",
+      "Tutorial zum Ausprobieren an einer erfundenen Serie, jederzeit in den Einstellungen wieder aufrufbar."
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "06.12.2026",
     "notes": [

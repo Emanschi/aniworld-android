@@ -2,6 +2,7 @@ package io.github.emanschi.aniworldandroid.data
 
 import android.content.SharedPreferences
 import io.github.emanschi.aniworldandroid.core.SeriesDetail
+import io.github.emanschi.aniworldandroid.core.json.SafeFile
 import io.github.emanschi.aniworldandroid.core.stats.SeriesMeta
 import io.github.emanschi.aniworldandroid.core.stats.StatsJson
 import io.github.emanschi.aniworldandroid.core.stats.StatsMerge
@@ -30,20 +31,33 @@ import java.util.UUID
  * Sehstatistik in `stats.json` (Gegenstück zu `WatchStatsStore`, gleiches Format wie unter iOS). Hält die
  * letzten 24 Monate.
  */
-class StatsRepository(private val file: File, private val prefs: SharedPreferences) {
+class StatsRepository(private val file: File, deviceIdFile: File, prefs: SharedPreferences) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
-    private var state: StatsState = load()
+    private val loaded = SafeFile.load(
+        file,
+        counts = { mapOf("sessions" to it.sessions.size, "dataUsage" to it.dataUsage.size, "seriesMeta" to it.seriesMeta.size) },
+        decode = StatsJson::decodeState,
+    )
+    private var state: StatsState = loaded.value ?: StatsState()
+
+    /** Die gespeicherte Datei war beim Start unlesbar; sie liegt als Kopie daneben. */
+    val wasDamaged: Boolean = loaded.damaged
     private var saveJob: Job? = null
 
     /** Zählt bei jeder Änderung hoch, damit Ansichten neu rechnen. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
-    /** Kennung dieses Geräts (für das spätere Zusammenführen mehrerer Geräte). */
-    val deviceId: String = prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString().also {
-        prefs.edit().putString(KEY_DEVICE, it).apply()
-    }
+    /**
+     * Kennung dieses Geräts beim Abgleich. Sie liegt außerhalb der Android-Sicherung: Sonst hätte ein neues Handy
+     * nach dem Wiederherstellen dieselbe, und beide würden dieselbe Sync-Datei überschreiben.
+     */
+    val deviceId: String = runCatching { deviceIdFile.readText().trim().ifEmpty { null } }.getOrNull()
+        ?: (prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString()).also { id ->
+            if (runCatching { SafeFile.write(deviceIdFile, id) }.isSuccess) prefs.edit().remove(KEY_DEVICE).apply()
+            else prefs.edit().putString(KEY_DEVICE, id).apply()
+        }
 
     val sessions: List<WatchSession> get() = synchronized(lock) { state.sessions }
     val firstSessionDate: Instant? get() = sessions.minOfOrNull { it.startedAt }
@@ -158,18 +172,8 @@ class StatsRepository(private val file: File, private val prefs: SharedPreferenc
             state = StatsMerge.merge(listOf(state))
             StatsJson.encodeState(state)
         }
-        runCatching {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
-            }
-        }
+        runCatching { SafeFile.write(file, text) }
     }
-
-    private fun load(): StatsState =
-        runCatching { if (file.exists()) StatsJson.decodeState(file.readText()) else null }.getOrNull() ?: StatsState()
 
     private companion object {
         const val KEY_DEVICE = "sync.deviceID"

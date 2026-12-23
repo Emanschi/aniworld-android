@@ -48,7 +48,7 @@ fun CoverPlaceholder(title: String, modifier: Modifier = Modifier) {
 /** Cover mit festem Seitenverhältnis; der Platzhalter bleibt sichtbar, bis das Bild da ist. */
 @Composable
 fun CoverImage(
-    url: String?,
+    url: Any?,
     title: String,
     modifier: Modifier = Modifier,
     aspect: Float = 2f / 3f,
@@ -97,8 +97,9 @@ fun SeriesCover(
             container.onCoverRefreshed(series.copy(coverUrl = fresh))
         }
     }
+    // Cover heruntergeladener Serien liegen auf dem Gerät und sind auch offline da.
     CoverImage(
-        url = fetched ?: series.coverUrl,
+        url = container.covers.file(series.slug) ?: fetched ?: series.coverUrl,
         title = series.title,
         modifier = modifier,
         aspect = aspect,

@@ -152,8 +152,8 @@ class LibraryTest {
         assertEquals(90.0, l.customSkip("naruto", 1, 7)!!.introEnd)
         assertEquals(now, l.customSkip("naruto", 1, 7)!!.updatedAt)
         l.setCustomSkip(CustomSkip("naruto", 1, 7, outroStart = 1300.0, outroEnd = 1390.0, updatedAt = now))
-        assertTrue(l.customSkip("naruto", 1, 7)!!.hasOutro)
-        assertFalse(l.customSkip("naruto", 1, 7)!!.hasIntro)
+        // Ein alter Eintrag nur mit Outro verdeckt das Intro der Staffel nicht.
+        assertEquals(90.0, l.customSkip("naruto", 1, 7)!!.introEnd)
         l.removeCustomSkip("naruto|s1|e7")
         assertTrue(l.customSkip("naruto", 1, 7)!!.hasIntro)
     }

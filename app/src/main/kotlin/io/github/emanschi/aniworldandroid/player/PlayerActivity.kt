@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.player
 
+import android.view.KeyEvent
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
@@ -41,7 +42,7 @@ class PlayerActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 val c = container
-                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, c.stats, checkNotNull(c.playback.session.value), c.castProxy)
+                PlayerViewModel(this@PlayerActivity, c.service, c.library, c.settings, c.playback, c.downloads, c.stats, c.network, c.covers, c.log, checkNotNull(c.playback.session.value), c.castProxy)
             }
         }
     }
@@ -121,6 +122,18 @@ class PlayerActivity : ComponentActivity() {
         super.onNewIntent(intent)
         viewModelStore.clear()
         recreate()
+    }
+
+    /** Beim Casten regeln die Lautstärketasten den Fernseher. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val step = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 0.05
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        if (container.playback.session.value == null || !vm.cast.isActive) return super.onKeyDown(keyCode, event)
+        vm.cast.setVolume((vm.cast.state.value.volume ?: 0.5) + step)
+        return true
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

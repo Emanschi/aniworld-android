@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.core.download
 
+import io.github.emanschi.aniworldandroid.core.json.ModelJson.bool
 import io.github.emanschi.aniworldandroid.core.EpisodeRef
 import io.github.emanschi.aniworldandroid.core.SeriesSummary
 import io.github.emanschi.aniworldandroid.core.StreamLanguage
@@ -22,6 +23,8 @@ data class DownloadRecord(
     val episode: EpisodeRef,
     val language: StreamLanguage?,
     val addedAt: Instant,
+    /** Von selbst nachgeladen: nur ohne getaktete Verbindung, egal was eingestellt ist. */
+    val onlyOnWifi: Boolean = false,
 ) {
     val id: String get() = episode.id
 }
@@ -51,10 +54,11 @@ object Downloads {
         episodes: List<EpisodeRef>,
         language: StreamLanguage?,
         now: Instant,
+        onlyOnWifi: Boolean = false,
     ): List<DownloadRecord> {
         val known = existing.mapTo(HashSet()) { it.id }
         return episodes.filter { !it.isUpcoming && known.add(it.id) }
-            .mapIndexed { i, e -> DownloadRecord(series, e, language, now.plusMillis(i.toLong())) }
+            .mapIndexed { i, e -> DownloadRecord(series, e, language, now.plusMillis(i.toLong()), onlyOnWifi) }
     }
 }
 
@@ -66,15 +70,17 @@ object DownloadsJson {
             put("episode", ModelJson.encode(r.episode))
             r.language?.let { put("language", it.key) }
             putDate("addedAt", r.addedAt)
+            if (r.onlyOnWifi) put("onlyOnWifi", true)
         }
     }).toString()
 
-    fun decode(text: String): List<DownloadRecord> {
-        val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonArray ?: return emptyList()
+    /** null, wenn der Inhalt keine Liste ist; kaputte Einträge werden übersprungen. */
+    fun decode(text: String): List<DownloadRecord>? {
+        val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonArray ?: return null
         return root.filterIsInstance<JsonObject>().mapNotNull { o ->
             val series = o.obj("series")?.let(ModelJson::decodeSummary) ?: return@mapNotNull null
             val episode = o.obj("episode")?.let(ModelJson::decodeEpisode) ?: return@mapNotNull null
-            DownloadRecord(series, episode, ModelJson.language(o.str("language")), o.date("addedAt") ?: Instant.EPOCH)
+            DownloadRecord(series, episode, ModelJson.language(o.str("language")), o.date("addedAt") ?: Instant.EPOCH, o.bool("onlyOnWifi") ?: false)
         }
     }
 

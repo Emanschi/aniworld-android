@@ -30,6 +30,9 @@ data class LibraryState(
     val customSkips: List<CustomSkip> = emptyList(),
     /** key → Zeitpunkt, an dem der eigene Eintrag entfernt wurde. */
     val customSkipTombstones: Map<String, Instant> = emptyMap(),
+    /** Eigene Intro-Dauern, nach [IntroLength.key] sortiert (optional, seit 0.2.0 bzw. iOS 0.6.1). */
+    val introLengths: List<IntroLength> = emptyList(),
+    val introLengthTombstones: Map<String, Instant> = emptyMap(),
 ) {
     /** Neuester Zeitstempel eines Eintrags oder Löschvermerks (ungefähr „zuletzt geändert“). */
     val latestChange: Instant?
@@ -38,6 +41,8 @@ data class LibraryState(
             addAll(history.map { it.updatedAt })
             addAll(progress.values.map { it.updatedAt })
             addAll(customSkips.map { it.updatedAt })
+            addAll(introLengths.map { it.updatedAt })
+            addAll(introLengthTombstones.values)
             addAll(languages.values.map { it.updatedAt })
             addAll(favoriteTombstones.values)
             addAll(historyTombstones.values)
@@ -59,6 +64,8 @@ fun Library.exportState(): LibraryState = LibraryState(
     resetAt = resetAt,
     customSkips = customSkips.values.sortedBy { it.key },
     customSkipTombstones = customSkipTombstones,
+    introLengths = introLengthList,
+    introLengthTombstones = introLengthTombstones,
 )
 
 /**
@@ -78,5 +85,7 @@ fun Library.apply(state: LibraryState): Boolean {
     resetAt = state.resetAt
     customSkips = state.customSkips.associateBy { it.key }
     customSkipTombstones = state.customSkipTombstones
+    introLengths = state.introLengths.associateBy { it.key }
+    introLengthTombstones = state.introLengthTombstones
     return true
 }

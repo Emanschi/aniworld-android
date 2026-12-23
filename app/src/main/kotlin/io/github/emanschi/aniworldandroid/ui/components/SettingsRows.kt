@@ -1,5 +1,12 @@
 package io.github.emanschi.aniworldandroid.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +106,7 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
             .padding(start = if (indent) 28.dp else 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onChange,
@@ -113,13 +120,30 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
 fun StepperRow(title: String, value: Int, range: IntRange, step: Int = 1, unit: String = "s", onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text("$value $unit", color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodyLarge)
+        Text("$value $unit".trim(), color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             IconButton(onClick = { onChange((value - step).coerceIn(range)) }, enabled = value > range.first) {
                 Icon(Icons.Filled.Remove, contentDescription = "Weniger")
             }
             IconButton(onClick = { onChange((value + step).coerceIn(range)) }, enabled = value < range.last) {
                 Icon(Icons.Filled.Add, contentDescription = "Mehr")
+            }
+        }
+    }
+}
+
+/** Zeile mit Auswahlmenü (Gegenstück zum iOS-`Picker`). */
+@Composable
+fun <T> PickerRow(title: String, selected: T, options: List<T>, label: (T) -> String, optionLabel: (T) -> String = label, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SettingsRow(title, onClick = { open = true }, trailing = { Text(label(selected), color = AniworldColors.Accent, style = MaterialTheme.typography.bodyMedium) })
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = AniworldColors.SurfaceHigh) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option), color = if (option == selected) AniworldColors.Accent else Color.White) },
+                    onClick = { open = false; onSelect(option) },
+                )
             }
         }
     }

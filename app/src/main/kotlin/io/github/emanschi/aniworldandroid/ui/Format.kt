@@ -16,6 +16,13 @@ object Format {
         return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
     }
 
+    /** „850 MB“ bzw. „1,2 GB“ */
+    fun bytes(bytes: Long): String = when {
+        bytes >= 1_000_000_000 -> String.format(Locale.GERMANY, "%.1f GB", bytes / 1e9)
+        bytes >= 1_000_000 -> "${Math.round(bytes / 1e6)} MB"
+        else -> "${Math.round(bytes / 1e3)} KB"
+    }
+
     /** „noch 12 Min.“, leer ohne Restzeit. */
     fun remaining(seconds: Double): String {
         if (seconds <= 0) return ""
