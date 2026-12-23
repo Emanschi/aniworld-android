@@ -6,14 +6,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import io.github.emanschi.aniworldandroid.core.sync.SyncRead
 import io.github.emanschi.aniworldandroid.core.sync.SyncSnapshot
 import io.github.emanschi.aniworldandroid.core.sync.SyncSnapshotJson
+import io.github.emanschi.aniworldandroid.core.sync.SyncStore
 
 /**
  * Lesen und Schreiben im gewählten Ordner über das Storage Access Framework (Gegenstück zu `SyncFolderIO`):
  * `<Ordner>/.aniworld-sync/devices/<deviceID>.json`, eine Datei pro Gerät. Blockiert; nur im Hintergrund aufrufen.
  */
-class SyncFolder(context: Context, private val tree: Uri) {
+class SyncFolder(context: Context, private val tree: Uri) : SyncStore {
     private val resolver: ContentResolver = context.contentResolver
 
     class Unavailable : Exception("Der gewählte Ordner ist nicht mehr erreichbar. Bitte wähle ihn erneut.")
@@ -23,22 +25,26 @@ class SyncFolder(context: Context, private val tree: Uri) {
     private data class Child(val id: String, val name: String, val isDir: Boolean)
 
     /** Liest die Stände aller anderen Geräte. */
-    fun readRemote(ownDeviceId: String): List<SyncSnapshot> {
+    override fun readRemote(ownDeviceId: String): SyncRead {
         val dir = devicesDirectory()
-        return children(dir)
+        var complete = true
+        val snapshots = children(dir)
             .filter { !it.isDir && !it.name.startsWith(".") && it.name.endsWith(".json") && it.name != "$ownDeviceId.json" }
             .mapNotNull { child ->
                 val text = runCatching {
                     resolver.openInputStream(docUri(child.id))?.use { it.readBytes().decodeToString() }
-                }.getOrNull() ?: return@mapNotNull null
+                }.getOrNull()
+                val snapshot = text?.let(SyncSnapshotJson::decode)
+                // Noch nicht geladen oder halb geschrieben: beim nächsten Mal wieder.
+                if (snapshot == null) complete = false
                 // Dateien eines neueren Formats werden übergangen statt halb verstanden.
-                SyncSnapshotJson.decode(text)
-                    ?.takeIf { it.schemaVersion <= SyncSnapshot.CURRENT_SCHEMA_VERSION && it.deviceId != ownDeviceId }
+                snapshot?.takeIf { it.schemaVersion <= SyncSnapshot.CURRENT_SCHEMA_VERSION && it.deviceId != ownDeviceId }
             }
+        return SyncRead(snapshots, complete)
     }
 
     /** Schreibt den Stand dieses Geräts (überschreibt die eigene Datei). */
-    fun write(snapshot: SyncSnapshot) {
+    override fun write(snapshot: SyncSnapshot) {
         val dir = devicesDirectory()
         val name = snapshot.deviceId + ".json"
         val id = children(dir).firstOrNull { !it.isDir && it.name == name }?.id
@@ -60,8 +66,8 @@ class SyncFolder(context: Context, private val tree: Uri) {
         val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: throw Unavailable()
         val rootName = runCatching { children(rootId); displayName(rootId) }.getOrElse { throw Unavailable() }
         return runCatching {
-            val syncDir = if (rootName == FOLDER_NAME) rootId else directory(rootId, FOLDER_NAME)
-            directory(syncDir, "devices")
+            val syncDir = if (rootName == SyncStore.FOLDER_NAME) rootId else directory(rootId, SyncStore.FOLDER_NAME)
+            directory(syncDir, SyncStore.DEVICES)
         }.getOrDefault(rootId)
     }
 
@@ -90,8 +96,6 @@ class SyncFolder(context: Context, private val tree: Uri) {
     private fun docUri(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
     companion object {
-        const val FOLDER_NAME = ".aniworld-sync"
-
         const val PERMISSION_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

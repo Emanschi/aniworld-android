@@ -10,7 +10,10 @@ object SkipLogic {
     const val CUSTOM_INTRO_ID = "custom-op"
     const val CUSTOM_OUTRO_ID = "custom-ed"
 
-    /** Eigene Zeiten ersetzen die mitgelieferten derselben Art; Ergebnis nach Anfang sortiert. */
+    /**
+     * Eigene Zeiten ersetzen die mitgelieferten derselben Art; Ergebnis nach Anfang sortiert. Der Player nutzt nur
+     * die Intros; am Ende bietet er stattdessen die nächste Folge an.
+     */
     fun merge(database: List<SkipTime>, custom: CustomSkip?, duration: Double): List<SkipTime> {
         val result = database.toMutableList()
         if (custom != null) {

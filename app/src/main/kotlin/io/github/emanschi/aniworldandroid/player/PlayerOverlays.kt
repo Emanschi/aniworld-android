@@ -1,5 +1,10 @@
 package io.github.emanschi.aniworldandroid.player
 
+import io.github.emanschi.aniworldandroid.core.library.IntroLength
+import io.github.emanschi.aniworldandroid.data.StreamQuality
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,11 +122,13 @@ fun IntroPromptCard(onSet: () -> Unit, onDismiss: () -> Unit, onMute: () -> Unit
     }
 }
 
-/** „Als Nächstes … in 5 s“ mit Abbrechen/Abspielen. */
+/** „Als Nächstes“: gegen Ende zum Antippen, nach dem Ende mit Countdown. */
 @Composable
-fun CountdownCard(state: PlayerUiState, onCancel: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
-    val seconds = state.countdown ?: return
+fun NextUpCard(state: PlayerUiState, onDismiss: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
+    val seconds = state.countdown
     val next = state.nextEpisode
+    // Der Ring läuft von voll nach leer; „voll“ ist der erste angezeigte Wert.
+    val total = remember(seconds == null) { maxOf(seconds ?: 1, 1) }
     Column(
         modifier
             .width(320.dp)
@@ -130,15 +137,16 @@ fun CountdownCard(state: PlayerUiState, onCancel: () -> Unit, onPlay: () -> Unit
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                val total = maxOf(seconds, 1)
-                CircularProgressIndicator(
-                    progress = { seconds / total.toFloat() },
-                    color = AniworldColors.Accent,
-                    trackColor = Color.White.copy(alpha = 0.15f),
-                    modifier = Modifier.size(40.dp),
-                )
-                Text("$seconds", color = Color.White, fontWeight = FontWeight.Bold)
+            if (seconds != null) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { seconds / total.toFloat() },
+                        color = AniworldColors.Accent,
+                        trackColor = Color.White.copy(alpha = 0.15f),
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Text("$seconds", color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
             Column(Modifier.weight(1f)) {
                 Text("Als Nächstes", color = AniworldColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
@@ -149,13 +157,73 @@ fun CountdownCard(state: PlayerUiState, onCancel: () -> Unit, onPlay: () -> Unit
                         color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text("in $seconds s", color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardButton("Abbrechen", AniworldColors.Surface, onCancel, Modifier.weight(1f))
+            CardButton(if (seconds != null) "Abbrechen" else "Ausblenden", AniworldColors.Surface, onDismiss, Modifier.weight(1f))
             CardButton("Abspielen", AniworldColors.Accent, onPlay, Modifier.weight(1f))
         }
+    }
+}
+
+/** Hinweis beim Streamen ohne WLAN; bis zur Antwort steht die Wiedergabe. */
+@Composable
+fun MobileDataCard(
+    state: PlayerUiState,
+    quality: StreamQuality,
+    onQuality: (StreamQuality) -> Unit,
+    onContinue: () -> Unit,
+    onNeverAsk: () -> Unit,
+    onLater: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .width(440.dp)
+            .background(AniworldColors.SurfaceHigh, RoundedCornerShape(18.dp))
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Du schaust über mobile Daten", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+        // Vor dem Laden ist die Länge noch unbekannt: mit einer üblichen Folge rechnen.
+        val remaining = if (state.duration > 0) state.duration - state.position else 24 * 60.0
+        Text(
+            "Streaming verbraucht viel Datenvolumen. Diese Folge: ${StreamQuality.approx(quality.estimatedBytes(remaining))}.",
+            color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodyMedium,
+        )
+        Box {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(AniworldColors.Surface, RoundedCornerShape(10.dp))
+                    .clickable { menu = true }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Qualität", color = Color.White, modifier = Modifier.weight(1f))
+                Text(quality.title, color = AniworldColors.Accent, fontWeight = FontWeight.SemiBold)
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = AniworldColors.SurfaceHigh) {
+                StreamQuality.entries.forEach { q ->
+                    DropdownMenuItem(
+                        text = { Text("${q.title} · ${q.perHour}", color = if (q == quality) AniworldColors.Accent else Color.White) },
+                        onClick = { onQuality(q); menu = false },
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CardButton("Später im WLAN laden", AniworldColors.Surface, onLater, Modifier.weight(1f))
+            CardButton("Weiter schauen", AniworldColors.Accent, onContinue, Modifier.weight(1f))
+        }
+        Text(
+            "Nicht mehr fragen",
+            color = AniworldColors.TextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.align(Alignment.CenterHorizontally).clickable(onClick = onNeverAsk).padding(8.dp),
+        )
     }
 }
 
@@ -173,18 +241,16 @@ private fun CardButton(text: String, color: Color, onClick: () -> Unit, modifier
 /** Breite des Intro-Editors; die Bedienelemente des Players weichen um so viel aus. */
 val INTRO_EDITOR_WIDTH = 340.dp
 
-/** Seitliches Feld zum Festlegen von Intro- und Outro-Zeiten, während das Video weiterläuft. */
+/** Seitliches Feld zum Festlegen der Intro-Zeiten bzw. der Intro-Dauer, während das Video weiterläuft. */
 @Composable
 fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val defaults = remember { vm.editorDefaults() }
     var introStart by remember { mutableStateOf(defaults[0]) }
     var introEnd by remember { mutableStateOf(defaults[1]) }
-    var outroStart by remember { mutableStateOf(defaults[2]) }
-    var outroEnd by remember { mutableStateOf(defaults[3]) }
-    var wholeSeason by remember { mutableStateOf(state.customSkip?.let { it.episode == null } ?: true) }
+    var wholeSeason by remember { mutableStateOf(state.customSkip?.takeIf { it.hasIntro }?.let { it.episode == null } ?: true) }
     val introTouched = introStart != null || introEnd != null
-    val outroTouched = outroStart != null || outroEnd != null
-    val error = SkipLogic.validate(introStart, introEnd, outroStart, outroEnd, state.duration)
+    val error = if (introTouched) SkipLogic.validate(introStart, introEnd, null, null, state.duration) else null
+    val canSave = introTouched && error == null
 
     Column(
         modifier
@@ -195,7 +261,7 @@ fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> U
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Intro & Outro bearbeiten", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Intro bearbeiten", color = Color.White, fontWeight = FontWeight.Bold)
                 Text("${state.series.title} · ${state.episode.code}", color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Schließen", tint = Color.White) }
@@ -209,15 +275,12 @@ fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> U
             }
             TimeRow("Intro-Anfang", introStart, { introStart = it }, vm, state.duration)
             TimeRow("Intro-Ende", introEnd, { introEnd = it }, vm, state.duration)
-            SectionLabel("OUTRO (OPTIONAL)")
-            TimeRow("Outro-Anfang", outroStart, { outroStart = it }, vm, state.duration)
-            TimeRow("Outro-Ende", outroEnd, { outroEnd = it }, vm, state.duration)
             SectionLabel("GELTUNGSBEREICH")
             Row(Modifier.background(AniworldColors.SurfaceHigh, RoundedCornerShape(10.dp)).padding(3.dp)) {
                 Segment("Ganze Staffel", wholeSeason, Modifier.weight(1f)) { wholeSeason = true }
                 Segment("Nur diese Folge", !wholeSeason, Modifier.weight(1f)) { wholeSeason = false }
             }
-            if (error != null && (introTouched || outroTouched)) {
+            if (error != null) {
                 Text(error, color = AniworldColors.AccentPink, style = MaterialTheme.typography.bodySmall)
             }
             Text(
@@ -227,13 +290,9 @@ fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> U
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(AniworldColors.Accent.copy(alpha = if (error == null) 1f else 0.35f), RoundedCornerShape(12.dp))
-                    .clickable(enabled = error == null) {
-                        vm.saveCustomSkip(
-                            wholeSeason,
-                            if (introTouched) introStart else null, if (introTouched) introEnd else null,
-                            if (outroTouched) outroStart else null, if (outroTouched) outroEnd else null,
-                        )
+                    .background(AniworldColors.Accent.copy(alpha = if (canSave) 1f else 0.35f), RoundedCornerShape(12.dp))
+                    .clickable(enabled = canSave) {
+                        vm.saveCustomSkip(wholeSeason, introStart ?: return@clickable, introEnd ?: return@clickable)
                         onClose()
                     }
                     .padding(vertical = 12.dp),
@@ -251,6 +310,64 @@ fun IntroEditorPanel(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> U
                         .padding(vertical = 12.dp),
                 )
             }
+            IntroLengthCard(vm, state, onClose)
+        }
+    }
+}
+
+/** Nur die Länge des Intros, wenn es je Folge an einer anderen Stelle beginnt. */
+@Composable
+private fun IntroLengthCard(vm: PlayerViewModel, state: PlayerUiState, onClose: () -> Unit) {
+    var seconds by remember { mutableIntStateOf(state.introSeconds) }
+    var wholeSeries by remember { mutableStateOf(state.introLength?.let { it.episode == null } ?: true) }
+    /** Stelle, an der das Messen begonnen hat. */
+    var measureStart by remember { mutableStateOf<Double?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun change(by: Int) { seconds = (seconds + by).coerceIn(IntroLength.RANGE); note = null }
+
+    SectionLabel("ODER NUR DIE INTRO-DAUER")
+    Column(
+        Modifier.fillMaxWidth().background(AniworldColors.Surface, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Beginnt das Intro immer woanders? Dann reicht die Länge: „Intro überspringen“ springt so weit vor.",
+            color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Step("−10") { change(-10) }
+            Step("−1") { change(-1) }
+            Text(
+                "$seconds s", color = AniworldColors.Accent, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            Step("+1") { change(1) }
+            Step("+10") { change(10) }
+        }
+        val start = measureStart
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val running = start?.let { Math.round(maxOf(state.position - it, 0.0)) }
+            CardButton(if (running == null) "Messen: Intro-Start" else "Intro-Ende ($running s)", AniworldColors.SurfaceHigh, {
+                if (start == null) {
+                    measureStart = vm.currentPosition()
+                    note = "Tippe am Ende des Intros noch einmal."
+                } else {
+                    val measured = IntroLength.measured(start, vm.currentPosition())
+                    measureStart = null
+                    if (measured != null) seconds = measured
+                    note = if (measured != null) "Gemessen: $measured s" else "Das passt nicht: Ein Intro dauert ${IntroLength.RANGE.first} bis ${IntroLength.RANGE.last} Sekunden."
+                }
+            }, Modifier.weight(1f))
+            if (start != null) CardButton("Abbrechen", AniworldColors.SurfaceHigh, { measureStart = null; note = null }, Modifier.weight(0.7f))
+        }
+        note?.let { Text(it, color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
+        Row(Modifier.background(AniworldColors.SurfaceHigh, RoundedCornerShape(10.dp)).padding(3.dp)) {
+            Segment("Ganze Serie", wholeSeries, Modifier.weight(1f)) { wholeSeries = true }
+            Segment("Nur diese Folge", !wholeSeries, Modifier.weight(1f)) { wholeSeries = false }
+        }
+        CardButton("Dauer speichern", AniworldColors.Accent, { vm.saveIntroLength(seconds, wholeSeries); onClose() }, Modifier.fillMaxWidth())
+        if (state.introLength != null) {
+            CardButton("Zurücksetzen", AniworldColors.SurfaceHigh, { vm.removeIntroLength(); onClose() }, Modifier.fillMaxWidth())
         }
     }
 }

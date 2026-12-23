@@ -92,7 +92,8 @@ fun NotificationsSettingsSection() {
 
     SettingsSection(
         "Mitteilungen",
-        "Die Favoriten werden etwa alle drei Stunden im Hintergrund auf neue Folgen geprüft, ohne Server. " +
+        "Die Favoriten werden etwa alle drei Stunden im Hintergrund auf neue Folgen geprüft, ohne Server. Die Markierung am Cover " +
+            "erscheint auch ohne Mitteilungen. " +
             "Android entscheidet, wann genau; mit Energiesparen kann es länger dauern.",
     ) {
         SwitchRow("Neue Folgen meiner Favoriten", settings.notifyNewEpisodes, { v ->

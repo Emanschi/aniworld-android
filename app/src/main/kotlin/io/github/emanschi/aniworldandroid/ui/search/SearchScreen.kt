@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.ui.search
 
+import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
+import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,7 +80,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Suche nach Titel und/oder Genres (Gegenstück zu `SearchViewModel`). */
-class SearchViewModel(private val service: AniworldService, context: Context) : ViewModel() {
+class SearchViewModel(private val service: AniworldService, context: Context, private val log: EventLog) : ViewModel() {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     private val _query = MutableStateFlow("")
@@ -147,6 +149,7 @@ class SearchViewModel(private val service: AniworldService, context: Context) : 
             } catch (e: Exception) {
                 _results.value = emptyList()
                 _phase.value = LoadPhase.Failed(e)
+                log.addError(LogStep.SearchFailed, e)
             }
             return
         }
@@ -182,6 +185,7 @@ class SearchViewModel(private val service: AniworldService, context: Context) : 
             _loadingMore.value = false
             _results.value = emptyList()
             _phase.value = LoadPhase.Failed(e)
+            log.addError(LogStep.SearchFailed, e)
         }
     }
 
@@ -207,7 +211,7 @@ class SearchViewModel(private val service: AniworldService, context: Context) : 
 @Composable
 fun SearchScreen(onOpenSeries: (SeriesSummary) -> Unit, onOpenAllSeries: () -> Unit) {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { SearchViewModel(it.service, context) }
+    val vm = appViewModel { SearchViewModel(it.service, context, it.log) }
     val query by vm.query.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
     val phase by vm.phase.collectAsStateWithLifecycle()

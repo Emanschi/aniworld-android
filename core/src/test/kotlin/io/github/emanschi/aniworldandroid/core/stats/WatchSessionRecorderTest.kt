@@ -52,8 +52,33 @@ class WatchSessionRecorderTest {
         var extended: Int? = null
         recorder.onStreakExtended = { extended = it }
         recorder.prepare(WatchSessionRecorder.Context(series, ep, null, "VOE", true))
-        play(0, 100, duration = 200.0, startPos = 90.0)
+        play(0, 190, duration = 200.0)
         assertTrue(finals.any { it.completed && it.wasOffline })
         assertEquals(1, extended)
+    }
+
+    @Test
+    fun seekingToTheEndIsNotCompleted() {
+        var extended: Int? = null
+        recorder.onStreakExtended = { extended = it }
+        recorder.prepare(WatchSessionRecorder.Context(series, ep, null, "VOE", false))
+        play(0, 40)
+        play(41, 40, startPos = 1350.0)
+        recorder.markEnded()
+        recorder.finish()
+        assertTrue(finals.none { it.completed })
+        assertEquals(null, extended)
+    }
+
+    @Test
+    fun streamedBytesBelongToTheSession() {
+        recorder.prepare(WatchSessionRecorder.Context(series, ep, null, "VOE", false))
+        recorder.addBytes(10, cellular = true)
+        play(0, 60)
+        recorder.addBytes(5, cellular = true)
+        recorder.addBytes(7, cellular = false)
+        recorder.finish()
+        assertEquals(15L, finals.single().bytesCellular)
+        assertEquals(7L, finals.single().bytesWifi)
     }
 }

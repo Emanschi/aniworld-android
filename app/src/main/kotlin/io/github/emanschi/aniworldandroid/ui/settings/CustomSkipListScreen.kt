@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.ui.settings
 
+import io.github.emanschi.aniworldandroid.core.library.IntroLength
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,17 +37,18 @@ class CustomSkipViewModel(private val library: LibraryRepository) : ViewModel() 
     val state = library.state
     fun title(slug: String) = library.knownTitle(slug) ?: slug
     fun remove(key: String) = library.removeCustomSkip(key)
+    fun removeLength(key: String) = library.removeIntroLength(key)
     fun resetMuted() = library.resetMutedSkipPrompts()
 }
 
-/** Eigene Intro-/Outro-Zeiten (Gegenstück zu `CustomSkipListView`). */
+/** Eigene Intro-Zeiten und Intro-Dauern (Gegenstück zu `CustomSkipListView`). */
 @Composable
 fun CustomSkipListScreen(onBack: () -> Unit) {
     val vm = appViewModel { CustomSkipViewModel(it.library) }
     val state by vm.state.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BackBar("Eigene Intro-Zeiten", onBack)
-        if (state.customSkips.isEmpty()) {
+        if (state.customSkips.isEmpty() && state.introLengths.isEmpty()) {
             SettingsSection(null) {
                 Text(
                     "Noch keine eigenen Intro-Zeiten. Du kannst sie im Player über „Intro festlegen“ oder „Intro bearbeiten“ anlegen.",
@@ -55,8 +57,9 @@ fun CustomSkipListScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(16.dp),
                 )
             }
-        } else {
-            SettingsSection(null, "Eigene Zeiten haben Vorrang vor der mitgelieferten Datenbank.") {
+        }
+        if (state.customSkips.isNotEmpty()) {
+            SettingsSection("Feste Zeiten") {
                 state.customSkips.forEachIndexed { i, skip ->
                     if (i > 0) RowDivider()
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -66,6 +69,23 @@ fun CustomSkipListScreen(onBack: () -> Unit) {
                             Text(timesText(skip), color = AniworldColors.Accent, style = MaterialTheme.typography.bodySmall)
                         }
                         IconButton(onClick = { vm.remove(skip.key) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Löschen", tint = AniworldColors.AccentPink)
+                        }
+                    }
+                }
+            }
+        }
+        if (state.introLengths.isNotEmpty()) {
+            SettingsSection("Intro-Dauer", "So weit springt „Intro überspringen“, wenn keine genauen Zeiten festgelegt sind.") {
+                state.introLengths.forEachIndexed { i, item ->
+                    if (i > 0) RowDivider()
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(vm.title(item.seriesSlug), color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(lengthScope(item), color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text("${item.seconds} s", color = AniworldColors.Accent, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { vm.removeLength(item.key) }) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Löschen", tint = AniworldColors.AccentPink)
                         }
                     }
@@ -86,6 +106,11 @@ fun CustomSkipListScreen(onBack: () -> Unit) {
 private fun scopeText(skip: CustomSkip): String {
     val season = if (skip.season == 0) "Filme" else "Staffel ${skip.season}"
     return if (skip.episode != null) "$season · Folge ${skip.episode}" else "$season · ganze Staffel"
+}
+
+private fun lengthScope(item: IntroLength): String {
+    val episode = item.episode ?: return "Ganze Serie"
+    return if (item.season == 0) "Film $episode" else "Staffel ${item.season} · Folge $episode"
 }
 
 private fun timesText(skip: CustomSkip): String {

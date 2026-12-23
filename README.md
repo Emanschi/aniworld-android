@@ -28,18 +28,35 @@
 
 Voraussetzung ist Android 8.0 oder neuer. Die App gibt es nicht im Play Store.
 
+> [!IMPORTANT]
+> Google verlangt voraussichtlich ab 2027 weltweit, dass sich App-Entwickler registrieren. Für Apps ohne
+> Registrierung wie diese musst du die Installation dann einmalig in den Android-Einstellungen freischalten
+> („Erweiterter Ablauf“, mit einem Tag Wartezeit). Installierte Versionen laufen weiter.
+
 ## Funktionen
 
 - **Entdecken:** Suche, Startseite, Genres und ein Kalender für neue Folgen
-- **Player:** Eigener Player (Media3/ExoPlayer) mit Bild im Bild, Intro/Outro überspringen und Autoplay
+- **Player:** Eigener Player (Media3/ExoPlayer) mit Bild im Bild, Intro überspringen und Autoplay
 - **Sprachen und Hoster:** GerDub, GerSub und EngSub; mehrere Hoster mit automatischem Fallback
-- **Downloads:** Einzelne Folgen und ganze Staffeln zum Offline-Schauen
+- **Downloads:** Einzelne Folgen und ganze Staffeln zum Offline-Schauen, auf Wunsch automatisch nachgeladen
 - **Chromecast:** Streamen auf den Fernseher, ohne Google-SDK
 - **Merken:** Favoriten, Weiterschauen mit Fortschritt, Benachrichtigungen bei neuen Folgen und ein Widget
 - **Statistiken:** Streak und Monatsrückblick
-- **Sync:** Optional über einen selbst gewählten Ordner (z. B. in Google Drive)
+- **Sync:** Optional über deinen eigenen Speicher, auch zusammen mit der iOS-App (siehe unten)
 
 **Datenschutz:** Kein Account nötig, keine eigenen Server, kein Tracking.
+
+## Geräte synchronisieren
+
+Die App hat keinen eigenen Server. Favoriten, Verlauf, Fortschritt und Einstellungen gleicht sie über einen
+Speicher ab, der dir gehört:
+
+- **WebDAV:** Adresse, Benutzername und App-Passwort deines Online-Speichers eintragen, z. B. Nextcloud. Das
+  Passwort liegt verschlüsselt auf dem Handy.
+- **Ordner:** ein Ordner auf dem Gerät, den eine andere App abgleicht (z. B. Syncthing), oder ein Cloud-Ordner,
+  falls dessen App ihn in der Ordnerauswahl anbietet.
+- **Datei:** exportieren und auf dem anderen Gerät importieren. Das geht auch über **Google Drive**, das auf den
+  meisten Handys keinen Ordner für andere Apps freigibt.
 
 ## Verhältnis zur iOS-App
 
@@ -50,9 +67,10 @@ kommen.
 
 ## Fehler melden
 
-Fehler und Ideen bitte als [Issue](https://github.com/Emanschi/aniworld-android/issues) melden. Gib dabei
-die App-Version (Einstellungen → Installierte Version), dein Gerät, die Android-Version und die Schritte an,
-mit denen der Fehler auftritt. Betrifft ein Fehler auch die iOS-App, gerne zusätzlich dort
+Am einfachsten in der App unter Einstellungen → Fehler melden: Sie öffnet ein
+[Issue](https://github.com/Emanschi/aniworld-android/issues) mit App-Version, Gerät und den letzten Schritten.
+Du siehst den Bericht vorher und schickst ihn selbst ab. Schreib dazu, wie der Fehler auftritt. Ideen sind dort
+auch willkommen. Betrifft ein Fehler auch die iOS-App, gerne zusätzlich dort
 [ein Issue anlegen](https://github.com/Emanschi/aniworld-ios/issues).
 
 ## Selbst bauen

@@ -44,6 +44,16 @@ class NotifyTest {
         assertEquals(map, EpisodeCheck.decode(EpisodeCheck.encode(map)))
     }
 
+    @Test
+    fun unseenEpisodesCollectAndSurviveSaving() = runTest {
+        val prev = EpisodeSnapshot(mapOf(1 to 1), now)
+        val first = EpisodeCheck.check(prev, listOf(1), now) { eps(1, 2) }!!.snapshot
+        val second = EpisodeCheck.check(first, listOf(1), now) { eps(1, 3) }!!.snapshot
+        assertEquals(eps(1, 3).drop(1).map { it.id }, second.unseen)
+        val map = mapOf("s" to second)
+        assertEquals(map, EpisodeCheck.decode(EpisodeCheck.encode(map)))
+    }
+
     private val zone = ZoneId.of("Europe/Berlin")
     private fun local(text: String) = LocalDateTime.parse(text).atZone(zone).toInstant()
 

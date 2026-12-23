@@ -33,9 +33,11 @@ data class SyncSnapshot(
     val state: LibraryState,
     /** Nur die auf diesem Gerät aufgezeichneten Sitzungen (jedes Gerät schreibt seine eigenen). */
     val stats: StatsState = StatsState(),
+    /** App-Einstellungen nach Schlüssel (siehe [SettingsMerge]); nicht Teil von „Alles zurücksetzen“. */
+    val settings: Map<String, SettingEntry> = emptyMap(),
 ) {
     companion object {
-        /** Bleibt 1: die Statistik-Felder sind optionale Ergänzungen. */
+        /** Bleibt 1: Statistik, Intro-Dauern und Einstellungen sind optionale Ergänzungen. */
         const val CURRENT_SCHEMA_VERSION = 1
     }
 }
@@ -65,11 +67,14 @@ object SyncSnapshotJson {
         st.resetAt?.let { putDate("resetAt", it) }
         put("customSkips", JsonArray(st.customSkips.map(LibraryJson::encodeSkip)))
         put("customSkipTombstones", dates(st.customSkipTombstones))
+        put("introLengths", JsonArray(st.introLengths.map(LibraryJson::encodeIntroLength)))
+        put("introLengthTombstones", dates(st.introLengthTombstones))
         put("statsSessions", JsonArray(s.stats.sessions.map(StatsJson::encodeSession)))
         put("statsSeriesMeta", JsonObject(s.stats.seriesMeta.mapValues { StatsJson.encodeMeta(it.value) }))
         s.stats.resetAt?.let { putDate("statsResetAt", it) }
         s.stats.restoredAt?.let { putDate("statsRestoredAt", it) }
         put("statsDataUsage", JsonArray(s.stats.dataUsage.map(StatsJson::encodeDataUsage)))
+        put("settings", SettingsJson.encode(s.settings))
     }.toString()
 
     /** null, wenn Pflichtfelder fehlen oder der Text kein JSON-Objekt ist. */
@@ -94,6 +99,8 @@ object SyncSnapshotJson {
             resetAt = o.date("resetAt"),
             customSkips = o.objects("customSkips").mapNotNull(LibraryJson::decodeSkip),
             customSkipTombstones = readDates(o.obj("customSkipTombstones")),
+            introLengths = o.objects("introLengths").mapNotNull(LibraryJson::decodeIntroLength),
+            introLengthTombstones = readDates(o.obj("introLengthTombstones")),
         )
         val stats = StatsState(
             sessions = o.objects("statsSessions").mapNotNull(StatsJson::decodeSession),
@@ -104,7 +111,7 @@ object SyncSnapshotJson {
             dataUsage = o.objects("statsDataUsage").mapNotNull(StatsJson::decodeDataUsage),
             restoredAt = o.date("statsRestoredAt"),
         )
-        return SyncSnapshot(version, deviceId, o.str("deviceName").orEmpty(), o.date("writtenAt") ?: DISTANT_PAST, state, stats)
+        return SyncSnapshot(version, deviceId, o.str("deviceName").orEmpty(), o.date("writtenAt") ?: DISTANT_PAST, state, stats, SettingsJson.decode(o.obj("settings")))
     }
 
     private fun dates(map: Map<String, Instant>) = JsonObject(map.mapValues { JsonPrimitive(StatsJson.encodeDate(it.value)) })

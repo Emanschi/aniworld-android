@@ -4,6 +4,7 @@ import io.github.emanschi.aniworldandroid.core.library.CustomSkip
 import io.github.emanschi.aniworldandroid.core.library.DISTANT_PAST
 import io.github.emanschi.aniworldandroid.core.library.EpisodeProgress
 import io.github.emanschi.aniworldandroid.core.library.FavoriteEntry
+import io.github.emanschi.aniworldandroid.core.library.IntroLength
 import io.github.emanschi.aniworldandroid.core.library.LanguageChoice
 import io.github.emanschi.aniworldandroid.core.library.LibraryState
 import io.github.emanschi.aniworldandroid.core.library.WatchEntry
@@ -17,7 +18,7 @@ import java.time.Instant
  * - Favoriten: ein Eintrag bleibt nur, wenn `addedAt` neuer als sein Löschvermerk ist;
  * - Verlauf: pro Serie gewinnt das neueste `updatedAt`, außer ein Löschvermerk / `historyClearedAt` ist neuer;
  * - Fortschritt: pro Folge gewinnt das neuere `updatedAt` (bei Gleichstand „gesehen“, dann die größere Position);
- * - Sprachen und eigene Sprungzeiten: der neueste Stand gewinnt, Löschvermerke löschen;
+ * - Sprachen, eigene Sprungzeiten und Intro-Dauern: der neueste Stand gewinnt, Löschvermerke löschen;
  * - `resetAt`: das neueste Zurücksetzen gewinnt, alles bis dahin fällt weg.
  */
 object LibraryMerge {
@@ -85,6 +86,15 @@ object LibraryMerge {
             if (current == null || isBetter(skip, current)) bestSkip[skip.key] = skip
         }
 
+        // Eigene Intro-Dauern: dieselben Regeln
+        val lengthTombs = maxDates(states.map { it.introLengthTombstones })
+        val bestLength = mutableMapOf<String, IntroLength>()
+        for (state in states) for (item in state.introLengths) {
+            if (item.updatedAt <= reset) continue
+            val current = bestLength[item.key]
+            if (current == null || compareValuesBy(item, current, { it.updatedAt }, { it.seconds }) > 0) bestLength[item.key] = item
+        }
+
         return LibraryState(
             favorites = favorites,
             favoriteTombstones = favTombs.filterValues { it > tombstoneCutoff },
@@ -96,6 +106,8 @@ object LibraryMerge {
             resetAt = resetAt,
             customSkips = bestSkip.values.filter { it.updatedAt > (skipTombs[it.key] ?: DISTANT_PAST) }.sortedBy { it.key },
             customSkipTombstones = skipTombs.filterValues { it > tombstoneCutoff },
+            introLengths = bestLength.values.filter { it.updatedAt > (lengthTombs[it.key] ?: DISTANT_PAST) }.sortedBy { it.key },
+            introLengthTombstones = lengthTombs.filterValues { it > tombstoneCutoff },
         )
     }
 

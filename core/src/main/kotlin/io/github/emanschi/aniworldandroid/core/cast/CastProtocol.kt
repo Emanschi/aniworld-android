@@ -176,6 +176,8 @@ object CastProtocol {
         data class Media(val status: MediaStatus) : Incoming
         /** LOAD oder ein Befehl wurde abgelehnt. */
         data object MediaError : Incoming
+        /** Der Empfänger läuft, spielt aber nichts. */
+        data object NoMedia : Incoming
     }
 
     /** Wertet eine Nachricht aus; `null` bei unbekannten oder unwichtigen Nachrichten. */
@@ -192,6 +194,7 @@ object CastProtocol {
             }
             MEDIA_NS -> when (type) {
                 "MEDIA_STATUS" -> mediaStatus(json)?.let { Incoming.Media(it) }
+                    ?: Incoming.NoMedia.takeIf { (json["status"] as? JsonArray)?.isEmpty() == true }
                 in MEDIA_ERRORS -> Incoming.MediaError
                 else -> null
             }

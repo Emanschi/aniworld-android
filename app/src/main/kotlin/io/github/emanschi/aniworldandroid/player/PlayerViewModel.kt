@@ -1,5 +1,18 @@
 package io.github.emanschi.aniworldandroid.player
 
+import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
+import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
+import io.github.emanschi.aniworldandroid.core.library.IntroLength
+import io.github.emanschi.aniworldandroid.core.library.EpisodeProgress
+import io.github.emanschi.aniworldandroid.data.NetworkStatus
+import io.github.emanschi.aniworldandroid.data.StreamQuality
+import io.github.emanschi.aniworldandroid.download.OfflineCovers
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
@@ -54,8 +67,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-/** Ein Sprung-Knopf; `segmentId == null` ist der feste Intro-Sprung um die eingestellten Sekunden. */
-data class SkipPill(val title: String, val segmentId: String?, val isEnding: Boolean)
+/** Ein Sprung-Knopf; `segmentId == null` ist der Sprung um die Intro-Dauer. */
+data class SkipPill(val title: String, val segmentId: String?)
 
 /** Was der Player-Bildschirm anzeigt. */
 data class PlayerUiState(
@@ -84,6 +97,8 @@ data class PlayerUiState(
     val skipPill: SkipPill? = null,
     /** Eigene Zeiten für diese Folge bzw. Staffel. */
     val customSkip: CustomSkip? = null,
+    /** Eigene Intro-Dauer für diese Folge bzw. Serie. */
+    val introLength: IntroLength? = null,
     /** Ein Intro (eigenes oder mitgeliefertes) ist bekannt. */
     val hasKnownIntro: Boolean = false,
     /** Karte „Kein Intro hinterlegt“. */
@@ -91,9 +106,20 @@ data class PlayerUiState(
     /** Countdown bis zur nächsten Folge in Sekunden. */
     val countdown: Int? = null,
     val nextEpisode: EpisodeRef? = null,
+    /** Karte „Als Nächstes“ gegen Ende der Folge, noch ohne Countdown. */
+    val offersNext: Boolean = false,
+    /** Diese Folge liegt fertig heruntergeladen vor. */
+    val hasDownload: Boolean = false,
+    /** Karte „Du schaust über mobile Daten“; bis zur Antwort steht die Wiedergabe. */
+    val mobileDataWarning: Boolean = false,
     /** Banner „Streak verlängert!“ mit der neuen Streak-Länge. */
     val streakCelebration: Int? = null,
 ) {
+    val playsDownload: Boolean get() = currentHoster == PlayerViewModel.OFFLINE_HOSTER
+
+    /** So weit springt „Intro überspringen“ ohne genaue Zeiten. */
+    val introSeconds: Int get() = introLength?.seconds ?: IntroLength.STANDARD
+
     val hasPrevious: Boolean
         get() {
             val i = seasonEpisodes.indexOfFirst { it.id == episode.id }
@@ -111,8 +137,11 @@ class PlayerViewModel(
     private val coordinator: PlaybackCoordinator,
     private val downloads: DownloadRepository,
     private val stats: StatsRepository,
+    private val network: NetworkStatus,
+    private val covers: OfflineCovers,
+    private val log: EventLog,
     session: PlaybackSession,
-    castProxy: CastStreamProxy,
+    private val castProxy: CastStreamProxy,
 ) : ViewModel() {
     val player: ExoPlayer = ExoPlayer.Builder(
         context.applicationContext,
@@ -131,7 +160,7 @@ class PlayerViewModel(
         .build()
 
     /** Chromecast-Sitzung; solange sie läuft, pausiert der lokale Player und die Bedienung geht an den Fernseher. */
-    val cast = CastController(context.applicationContext, castProxy)
+    val cast = CastController(context.applicationContext, castProxy, log)
 
     /** Für die Media-Session: meldet beim Casten den Zustand des Fernsehers (Sperrbildschirm). */
     private val sessionPlayer = CastAwarePlayer(
@@ -165,7 +194,17 @@ class PlayerViewModel(
     private var autoFallbackUsed = false
     private var readyForSaving = false
     private var pendingStart = 0.0
-    private var nextInfo: Pair<EpisodeRef, List<EpisodeRef>>? = null
+    private var nextInfo: NextEpisode.Found? = null
+    /** Folge, bei der die Karte „Als Nächstes“ weggetippt wurde. */
+    private var nextHiddenFor: String? = null
+    /** Online streamen, obwohl die Folge heruntergeladen ist (gewählt oder Download kaputt). */
+    private var prefersStreaming = false
+    private var watchedThisSession = false
+    private var controlsVisible = true
+    /** Vorbereitet, wartet aber auf die Antwort zu mobilen Daten. */
+    private var heldForWarning = false
+    /** Seit dem letzten Tick geladene Bytes (von den Lade-Threads). */
+    private val loadedBytes = AtomicLong()
     private var scrubWasPlaying = false
     private var lastSave = 0L
     private var countdownJob: Job? = null
@@ -179,7 +218,7 @@ class PlayerViewModel(
     private var fixedIntroSkipUsed = false
     private var activeSegment: SkipTime? = null
 
-    private val recorder = WatchSessionRecorder(stats.deviceId, { session, _ -> stats.record(session) }, { stats.streak() })
+    private val recorder = WatchSessionRecorder(stats.deviceId, { session, _ -> stats.record(session) }, { stats.streak() }, { stats.exportState().sessions })
     private var celebrationJob: Job? = null
 
     /** Nach einem Decoder-Fehler einmal mit Software-Decoder neu versuchen (z. B. fehlerhafte Hardware-Decoder). */
@@ -191,6 +230,15 @@ class PlayerViewModel(
 
     private val episode get() = _state.value.episode
     private val series get() = _state.value.series
+
+    private val byteCounter = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            loadedBytes.addAndGet(bytesTransferred.toLong())
+        }
+    }
 
     init {
         player.addListener(object : Player.Listener {
@@ -219,6 +267,21 @@ class PlayerViewModel(
                 onPlaybackFailure(error.message)
             }
         })
+        castProxy.onUpstreamBytes = { loadedBytes.addAndGet(it.toLong()) }
+        viewModelScope.launch {
+            combine(network.state, settings.state) { n, s -> n.usesMobileData to (if (n.usesMobileData) s.streamQualityCellular else s.streamQualityWiFi) }
+                .distinctUntilChanged()
+                .collect { (mobile, quality) ->
+                    applyQuality(quality)
+                    if (mobile && isStreaming() && !casting && shouldWarn()) showMobileDataWarning()
+                }
+        }
+        viewModelScope.launch {
+            downloads.items.collect { _ ->
+                val has = downloads.completedRequest(episode.id) != null
+                if (has != _state.value.hasDownload) _state.update { it.copy(hasDownload = has) }
+            }
+        }
         recorder.onStreakExtended = { days -> celebrateStreak(days) }
         cast.onStatus = { _ -> castStatusChanged() }
         cast.onFinished = { onEnded() }
@@ -248,6 +311,8 @@ class PlayerViewModel(
     private fun beginLoad(startAt: Double?, language: StreamLanguage?, excluding: Set<String>) {
         loadJob?.cancel()
         generation += 1
+        heldForWarning = false
+        downloads.setPlaying(episode.id)
         val gen = generation
         player.pause()
         readyForSaving = false
@@ -258,13 +323,13 @@ class PlayerViewModel(
         autoSkippedIds.clear()
         activeSegment = null
         recomputeSkipTimes()
-        _state.update { it.copy(loading = "Lade Hoster…", error = null, verificationRequired = false, isBuffering = false, introPromptVisible = false) }
+        _state.update { it.copy(loading = "Lade Hoster…", error = null, verificationRequired = false, isBuffering = false, introPromptVisible = false, mobileDataWarning = false, hasDownload = downloads.completedRequest(episode.id) != null) }
         loadJob = viewModelScope.launch { runLoad(gen, startAt, language, excluding) }
     }
 
     private suspend fun runLoad(gen: Int, startAt: Double?, language: StreamLanguage?, excluding: Set<String>) {
         // Heruntergeladene Folge: direkt aus dem Speicher, ohne Hoster.
-        val offline = downloads.completedRecord(episode.id)?.takeIf { OFFLINE_HOSTER !in excluding }
+        val offline = downloads.completedRecord(episode.id)?.takeIf { !prefersStreaming && OFFLINE_HOSTER !in excluding }
         val offlineRequest = offline?.let { downloads.completedRequest(it.id) }
         if (offline != null && offlineRequest != null && (language == null || offline.language == null || language == offline.language)) {
             loadSkipTimes(gen)
@@ -301,6 +366,7 @@ class PlayerViewModel(
             throw e
         } catch (e: Exception) {
             if (gen != generation || e is AniworldException.Cancelled) return
+            log.addError(LogStep.StreamFailed, e)
             val info = ErrorInfo.of(e)
             _state.update {
                 it.copy(loading = null, error = "${info.title}: ${info.message}", verificationRequired = e is AniworldException.CloudflareChallenge)
@@ -318,6 +384,7 @@ class PlayerViewModel(
         val http = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(stream.headers)
+            .setTransferListener(byteCounter)
         stream.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { http.setUserAgent(it.value) }
         val item = MediaItem.Builder()
             .setUri(stream.url)
@@ -336,11 +403,18 @@ class PlayerViewModel(
             )
         }
         recorder.prepare(WatchSessionRecorder.Context(series, episode, language, stream.hoster, offline = false))
+        log.add(LogStep.StreamStarted, stream.hoster)
         castSource = CastSource(stream.url, stream.headers, cached = false)
         player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(item), (start * 1000).toLong())
-        player.prepare()
         // Beim Casten läuft die Folge auf dem Fernseher; lokal bleibt sie nur bereit.
         player.playWhenReady = !casting
+        if (network.current.usesMobileData && !casting && shouldWarn()) {
+            // Erst nach der Antwort laden, damit bis dahin kein Datenvolumen verbraucht wird.
+            heldForWarning = true
+            showMobileDataWarning()
+        } else {
+            player.prepare()
+        }
         if (casting) sendToCast(start)
     }
 
@@ -360,6 +434,7 @@ class PlayerViewModel(
             )
         }
         recorder.prepare(WatchSessionRecorder.Context(series, episode, language, OFFLINE_HOSTER, offline = true))
+        log.add(LogStep.OfflineStarted)
         castSource = CastSource(request.uri.toString(), emptyMap(), cached = true)
         player.setMediaSource(DefaultMediaSourceFactory(downloads.offlineDataSourceFactory).createMediaSource(item), (start * 1000).toLong())
         player.prepare()
@@ -383,6 +458,7 @@ class PlayerViewModel(
         if (d > 0) _state.update { it.copy(position = d) }
         saveProgress(atEnd = true)
         recorder.markEnded()
+        _state.update { it.copy(offersNext = false) }
         if (!settings.current.autoplayNext) return
         val gen = generation
         viewModelScope.launch {
@@ -394,7 +470,18 @@ class PlayerViewModel(
     private fun onPlaybackFailure(message: String?) {
         val resume = if (readyForSaving) currentSeconds() else pendingStart
         val hoster = _state.value.currentHoster
-        if (!autoFallbackUsed && hoster != null) {
+        if (hoster == OFFLINE_HOSTER) {
+            log.addError(LogStep.OfflineFailed, null)
+            if (network.current.isOnline) {
+                // Datei beschädigt: dieselbe Folge an derselben Stelle online weiterschauen.
+                prefersStreaming = true
+                beginLoad(resume, _state.value.currentLanguage, emptySet())
+                return
+            }
+        } else {
+            log.addError(LogStep.PlaybackFailed, null, hoster)
+        }
+        if (!autoFallbackUsed && hoster != null && hoster != OFFLINE_HOSTER) {
             autoFallbackUsed = true
             triedHosters += hoster
             beginLoad(resume, _state.value.currentLanguage, triedHosters.toSet())
@@ -419,6 +506,7 @@ class PlayerViewModel(
     }
 
     private fun tick() {
+        loadedBytes.getAndSet(0).takeIf { it > 0 }?.let { recorder.addBytes(it, network.current.usesMobileData) }
         if (casting) return castTick()
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: 0.0
         recorder.tick(
@@ -436,6 +524,7 @@ class PlayerViewModel(
             )
         }
         updateSkips(_state.value.position)
+        updateNextUp()
         val now = System.currentTimeMillis()
         if (player.isPlaying && now - lastSave > 10_000) saveProgress()
     }
@@ -446,6 +535,7 @@ class PlayerViewModel(
         if (dur <= 0) return
         val pos = if (atEnd) dur else currentSeconds()
         lastSave = System.currentTimeMillis()
+        if (EpisodeProgress.isFinished(pos, dur)) watchedThisSession = true
         library.updateProgress(series, episode, _state.value.currentLanguage, minOf(pos, dur), dur)
     }
 
@@ -454,24 +544,43 @@ class PlayerViewModel(
     private suspend fun prepareNext(key: String) {
         var episodes = _state.value.seasonEpisodes
         if (episodes.none { it.id == key }) {
-            val fetched = runCatching { service.episodes(series.slug, episode.season) }.getOrNull()
+            val fetched = coordinator.seasonEpisodes(series.slug, episode.season)
             if (key != episode.id) return
-            if (fetched != null && fetched.any { it.id == key }) {
-                episodes = fetched.sortedBy { it.number }
+            if (fetched.any { it.id == key }) {
+                episodes = fetched
                 _state.update { it.copy(seasonEpisodes = episodes) }
                 coordinator.updateEpisode(episode, episodes)
             }
         }
-        val result = coordinator.nextEpisode(episode, series, episodes)
+        val result = coordinator.nextEpisode(episode, series, episodes) as? NextEpisode.Found
         if (key != episode.id) return
         nextInfo = result
-        _state.update { it.copy(hasNext = result != null, nextEpisode = result?.first) }
+        _state.update { it.copy(hasNext = result != null, nextEpisode = result?.episode) }
     }
 
-    fun playNext() {
-        val (next, episodes) = nextInfo ?: return
-        library.setWatched(true, episode, series)
-        switchEpisode(next, episodes, 0.0)
+    /** Karte „Als Nächstes“ im letzten Teil der Folge; der Countdown kommt erst am Ende. */
+    private fun updateNextUp() {
+        val st = _state.value
+        val offers = st.hasNext && st.countdown == null && nextHiddenFor != episode.id && EpisodeProgress.offersNext(st.position, st.duration)
+        if (offers != st.offersNext) _state.update { it.copy(offersNext = offers) }
+    }
+
+    fun hideNextUp() {
+        nextHiddenFor = episode.id
+        _state.update { it.copy(offersNext = false) }
+    }
+
+    /** @param finished die Folge lief bis zum Ende; sonst zählt sie nur als gesehen, wenn das meiste vorbei war. */
+    fun playNext(finished: Boolean = false) {
+        val next = nextInfo ?: return
+        val pos = currentSeconds()
+        val dur = _state.value.duration
+        saveProgress()
+        if (finished || (dur > 0 && (pos / dur >= 0.75 || dur - pos < 240))) {
+            library.setWatched(true, episode, series)
+            watchedThisSession = true
+        }
+        switchEpisode(next.episode, next.seasonEpisodes, 0.0, save = false)
     }
 
     fun playPrevious() {
@@ -486,16 +595,24 @@ class PlayerViewModel(
         switchEpisode(target, _state.value.seasonEpisodes, null)
     }
 
-    private fun switchEpisode(next: EpisodeRef, episodes: List<EpisodeRef>, startAt: Double?) {
-        saveProgress()
+    private fun switchEpisode(next: EpisodeRef, episodes: List<EpisodeRef>, startAt: Double?, save: Boolean = true) {
+        if (save) saveProgress()
+        val left = episode
+        val finished = watchedThisSession
+        watchedThisSession = false
+        prefersStreaming = false
+        readyForSaving = false
+        // Die alte Datei loslassen, bevor sie vielleicht gelöscht wird.
+        player.stop()
         nextInfo = null
         skippedSegmentIds.clear()
         fixedIntroSkipUsed = false
         triedHosters.clear()
         autoFallbackUsed = false
-        _state.update { it.copy(episode = next, seasonEpisodes = episodes, hasNext = false, nextEpisode = null, position = 0.0, duration = 0.0) }
+        _state.update { it.copy(episode = next, seasonEpisodes = episodes, hasNext = false, nextEpisode = null, offersNext = false, position = 0.0, duration = 0.0) }
         coordinator.updateEpisode(next, episodes)
         beginLoad(startAt, _state.value.currentLanguage, emptySet())
+        if (finished) downloads.leftWatched(series, left)
     }
 
     // Bedienung
@@ -564,7 +681,19 @@ class PlayerViewModel(
         beginLoad(resumePosition(), lang, others)
     }
 
+    /** Zwischen Download und Online-Stream wechseln, an derselben Stelle. */
+    fun playFromDownload(useDownload: Boolean) {
+        if (useDownload == _state.value.playsDownload) return
+        saveProgress()
+        prefersStreaming = !useDownload
+        triedHosters.clear()
+        autoFallbackUsed = false
+        beginLoad(resumePosition(), if (useDownload) null else _state.value.currentLanguage, emptySet())
+    }
+
     fun retry() {
+        // Die Liste der Hoster neu holen: Ihre Links laufen ab.
+        hosters = emptyList()
         triedHosters.clear()
         autoFallbackUsed = false
         beginLoad(resumePosition(), _state.value.currentLanguage, emptySet())
@@ -576,14 +705,49 @@ class PlayerViewModel(
         beginLoad(resumePosition(), _state.value.currentLanguage, triedHosters.toSet())
     }
 
+    // Mobile Daten
+
+    private fun isStreaming() = _state.value.currentHoster.let { it != null && it != OFFLINE_HOSTER } && _state.value.error == null
+
+    private fun shouldWarn() = settings.current.warnOnCellularStreaming && !warnedThisRun
+
+    private fun applyQuality(quality: StreamQuality) {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setMaxVideoSize(Int.MAX_VALUE, quality.maxHeight)
+            .setMaxVideoBitrate(quality.maxBitrate)
+            .build()
+    }
+
+    private fun showMobileDataWarning() {
+        warnedThisRun = true
+        if (!heldForWarning) player.pause()
+        _state.update { it.copy(mobileDataWarning = true) }
+    }
+
+    /** Antwort auf den Hinweis: weiterschauen. */
+    fun acceptMobileData(dontAskAgain: Boolean = false) {
+        if (dontAskAgain) settings.update { it.copy(warnOnCellularStreaming = false) }
+        _state.update { it.copy(mobileDataWarning = false) }
+        if (heldForWarning) {
+            heldForWarning = false
+            player.prepare()
+        }
+        if (!casting) player.play()
+    }
+
+    /** Antwort auf den Hinweis: diese Folge laden, sobald WLAN da ist. */
+    fun downloadLaterOnWifi() {
+        downloads.download(series, listOf(episode), _state.value.currentLanguage, onlyOnWifi = true)
+    }
+
     // Autoplay
 
     private fun startCountdown() {
         countdownJob?.cancel()
         countdownJob = viewModelScope.launch {
             var remaining = settings.current.autoplayCountdown.coerceAtLeast(1)
-            _state.update { it.copy(countdown = remaining, skipPill = null) }
-            if (casting) nextInfo?.first?.let { next ->
+            _state.update { it.copy(countdown = remaining, skipPill = null, offersNext = false) }
+            if (casting) nextInfo?.episode?.let { next ->
                 val title = next.title.trim().ifEmpty { next.code }
                 cast.sendNextUp(title, remaining)
             }
@@ -593,7 +757,7 @@ class PlayerViewModel(
                 _state.update { it.copy(countdown = remaining) }
             }
             _state.update { it.copy(countdown = null) }
-            playNext()
+            playNext(finished = true)
         }
     }
 
@@ -603,11 +767,12 @@ class PlayerViewModel(
     }
 
     fun playNextNow() {
+        val atEnd = _state.value.countdown != null
         cancelCountdown()
-        playNext()
+        playNext(finished = atEnd)
     }
 
-    // Intro & Outro
+    // Intro
 
     private fun loadSkipTimes(gen: Int) {
         val s = series
@@ -624,15 +789,17 @@ class PlayerViewModel(
 
     private fun recomputeSkipTimes() {
         val custom = library.customSkip(series.slug, episode.season, episode.number)
-        skipTimes = SkipLogic.merge(databaseSkipTimes, custom, _state.value.duration)
+        // Am Ende bietet der Player die nächste Folge an, ein eigener Sprung über das Outro ist unnötig.
+        skipTimes = SkipLogic.merge(databaseSkipTimes, custom, _state.value.duration).filterNot { it.skipType.isEnding }
+        val length = library.introLength(series.slug, episode.season, episode.number)
         val known = settings.current.enableSkipDetection && skipTimes.any { it.skipType.isOpening }
-        _state.update { it.copy(customSkip = custom, hasKnownIntro = known) }
+        _state.update { it.copy(customSkip = custom, introLength = length, hasKnownIntro = known) }
     }
 
     private fun evaluateIntroPrompt() {
         val s = settings.current
         if (!skipLookupDone || !readyForSaving || introPromptHandledFor == episode.id || !s.enableSkipDetection ||
-            library.isSkipPromptMuted(series.slug) || _state.value.hasKnownIntro || _state.value.position >= 300
+            library.isSkipPromptMuted(series.slug) || _state.value.hasKnownIntro || _state.value.introLength != null || _state.value.position >= 300
         ) return
         introPromptHandledFor = episode.id
         _state.update { it.copy(introPromptVisible = true) }
@@ -651,28 +818,23 @@ class PlayerViewModel(
         if (active != null && active.skipId in skippedSegmentIds) active = null
         activeSegment = active
         if (active != null) {
-            val wantsNextOnOutro = active.skipType.isEnding && s.autoNextOnOutro && s.autoplayNext && _state.value.hasNext
-            val shouldAuto = (active.skipType.isOpening && s.autoSkipIntro) || (active.skipType.isEnding && s.autoSkipEnding) || wantsNextOnOutro
-            if (shouldAuto && active.skipId !in autoSkippedIds) {
+            if (s.autoSkipIntro && active.skipId !in autoSkippedIds) {
                 autoSkippedIds += active.skipId
                 skippedSegmentIds += active.skipId
                 activeSegment = null
-                if (wantsNextOnOutro) {
-                    if (_state.value.countdown == null) startCountdown()
-                } else {
-                    recorder.noteSkipped(active.interval.endTime - pos)
-                    notifyCastSkip(active.interval.endTime, active.skipType.isEnding)
-                    seekTo(active.interval.endTime)
-                }
+                recorder.noteSkipped(active.interval.endTime - pos)
+                notifyCastSkip(active.interval.endTime)
+                seekTo(active.interval.endTime)
             }
         }
         val st = _state.value
         val seg = activeSegment
         val pill = when {
             st.countdown != null -> null
-            seg != null -> SkipPill(seg.skipType.buttonTitle, seg.skipId, seg.skipType.isEnding)
-            !fixedIntroSkipUsed && !st.hasKnownIntro && pos < 240 && st.duration > s.introSkipSeconds + 120 ->
-                SkipPill("Intro überspringen", null, false)
+            seg != null -> SkipPill(seg.skipType.buttonTitle, seg.skipId)
+            // Mit eigener Dauer auch später, solange die Bedienung zu sehen ist (Intro erst nach einer langen Szene).
+            s.enableSkipDetection && !fixedIntroSkipUsed && !st.hasKnownIntro && st.duration > st.introSeconds + 120 &&
+                (pos < 240 || (st.introLength != null && controlsVisible)) -> SkipPill("Intro überspringen", null)
             else -> null
         }
         if (pill != st.skipPill) _state.update { it.copy(skipPill = pill) }
@@ -685,41 +847,38 @@ class PlayerViewModel(
         val id = pill.segmentId
         if (id == null) {
             fixedIntroSkipUsed = true
-            recorder.noteSkipped(settings.current.introSkipSeconds.toDouble())
-            notifyCastSkip(currentSeconds() + settings.current.introSkipSeconds, ending = false)
-            seekBy(settings.current.introSkipSeconds.toDouble())
+            val seconds = _state.value.introSeconds.toDouble()
+            recorder.noteSkipped(seconds)
+            notifyCastSkip(currentSeconds() + seconds)
+            seekBy(seconds)
             return
         }
         skippedSegmentIds += id
         autoSkippedIds += id
         val target = activeSegment?.takeIf { it.skipId == id }?.interval?.endTime
         activeSegment = null
-        if (pill.isEnding && settings.current.autoplayNext && _state.value.hasNext) {
-            if (_state.value.countdown == null) startCountdown()
-            return
-        }
         target?.let {
             recorder.noteSkipped(it - currentSeconds())
-            notifyCastSkip(it, pill.isEnding)
+            notifyCastSkip(it)
             seekTo(it)
         }
     }
 
     /** Werte für den Editor: eigene Zeiten, sonst die mitgelieferten. */
     fun editorDefaults(): List<Double?> {
-        _state.value.customSkip?.let { return listOf(it.introStart, it.introEnd, it.outroStart, it.outroEnd) }
+        _state.value.customSkip?.takeIf { it.hasIntro }?.let { return listOf(it.introStart, it.introEnd) }
         val op = skipTimes.firstOrNull { it.skipType.isOpening }
-        val ed = skipTimes.firstOrNull { it.skipType.isEnding }
-        return listOf(op?.interval?.startTime, op?.interval?.endTime, ed?.interval?.startTime, ed?.interval?.endTime)
+        return listOf(op?.interval?.startTime, op?.interval?.endTime)
     }
 
-    fun saveCustomSkip(wholeSeason: Boolean, introStart: Double?, introEnd: Double?, outroStart: Double?, outroEnd: Double?) {
+    fun saveCustomSkip(wholeSeason: Boolean, introStart: Double, introEnd: Double) {
+        // Früher gespeicherte Outro-Zeiten bleiben erhalten (die iOS-App kennt sie ebenfalls).
+        val old = library.current.customSkips.firstOrNull { it.key == CustomSkip.key(series.slug, episode.season, if (wholeSeason) null else episode.number) }
         if (wholeSeason) library.removeCustomSkip(CustomSkip.key(series.slug, episode.season, episode.number))
         library.setCustomSkip(
-            CustomSkip(series.slug, episode.season, if (wholeSeason) null else episode.number, introStart, introEnd, outroStart, outroEnd, Instant.now()),
+            CustomSkip(series.slug, episode.season, if (wholeSeason) null else episode.number, introStart, introEnd, old?.outroStart, old?.outroEnd, Instant.now()),
         )
         autoSkippedIds += SkipLogic.CUSTOM_INTRO_ID
-        autoSkippedIds += SkipLogic.CUSTOM_OUTRO_ID
         introPromptHandledFor = episode.id
         _state.update { it.copy(introPromptVisible = false) }
         recomputeSkipTimes()
@@ -731,6 +890,25 @@ class PlayerViewModel(
         recomputeSkipTimes()
     }
 
+    fun saveIntroLength(seconds: Int, wholeSeries: Boolean) {
+        if (wholeSeries) library.removeIntroLength(IntroLength.key(series.slug, episode.season, episode.number))
+        library.setIntroLength(
+            IntroLength(series.slug, episode.season.takeIf { !wholeSeries }, episode.number.takeIf { !wholeSeries }, seconds, Instant.now()),
+        )
+        introPromptHandledFor = episode.id
+        fixedIntroSkipUsed = false
+        _state.update { it.copy(introPromptVisible = false) }
+        recomputeSkipTimes()
+    }
+
+    fun removeIntroLength() {
+        _state.value.introLength?.let { library.removeIntroLength(it.key) }
+        recomputeSkipTimes()
+    }
+
+    /** Vom Player-Bildschirm; für den Sprung-Knopf mit eigener Dauer. */
+    fun setControlsVisible(visible: Boolean) { controlsVisible = visible }
+
     fun currentPosition(): Double = currentSeconds()
 
     private fun mediaMetadata(): MediaMetadata {
@@ -739,7 +917,7 @@ class PlayerViewModel(
         return MediaMetadata.Builder()
             .setTitle(if (title.isEmpty()) s.episode.code else "${s.episode.code} · $title")
             .setArtist(s.series.title)
-            .setArtworkUri(s.series.coverUrl?.let(Uri::parse))
+            .setArtworkUri(covers.file(s.series.slug)?.let(Uri::fromFile) ?: s.series.coverUrl?.let(Uri::parse))
             .build()
     }
 
@@ -796,16 +974,17 @@ class PlayerViewModel(
     private fun castTick() {
         val c = cast.state.value
         val playing = c.phase == CastUiState.Phase.Active && !c.isPaused && !c.isBuffering
-        recorder.tick(Instant.now(), c.position, durationSeconds(), isPlaying = readyForSaving && playing && !_state.value.isScrubbing, rate = 1.0)
+        recorder.tick(Instant.now(), c.position, durationSeconds(), isPlaying = readyForSaving && playing && !_state.value.isScrubbing, rate = 1.0, remote = true)
         if (_state.value.isScrubbing) return
         castStatusChanged()
         updateSkips(c.position)
+        updateNextUp()
         val now = System.currentTimeMillis()
         if (playing && now - lastSave > 10_000) saveProgress()
     }
 
-    private fun notifyCastSkip(target: Double, ending: Boolean) {
-        if (casting) cast.sendSkip(target, if (ending) "Outro übersprungen" else "Intro übersprungen")
+    private fun notifyCastSkip(target: Double) {
+        if (casting) cast.sendSkip(target, "Intro übersprungen")
     }
 
     /** Casten beendet: lokal (pausiert) dort weitermachen, wo der Fernseher war. */
@@ -821,16 +1000,21 @@ class PlayerViewModel(
         recorder.clear()
         stats.flush()
         saveProgress()
-        downloads.deleteIfWatched(episode)
+        castProxy.onUpstreamBytes = null
         library.flush()
         PlaybackService.detach(mediaSession)
         mediaSession.release()
         player.release()
+        downloads.setPlaying(null)
+        if (watchedThisSession) downloads.leftWatched(series, episode)
     }
 
     companion object {
         val Rates = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         /** Hoster-Name für die Wiedergabe eines Downloads. */
         const val OFFLINE_HOSTER = "Offline"
+
+        /** Der Hinweis zu mobilen Daten kommt höchstens einmal pro App-Start. */
+        private var warnedThisRun = false
     }
 }

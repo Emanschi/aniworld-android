@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.ui.sync
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -32,6 +33,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import io.github.emanschi.aniworldandroid.core.sync.WebDavAccount
+import io.github.emanschi.aniworldandroid.sync.StorageDamage
+import io.github.emanschi.aniworldandroid.sync.SyncKind
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,13 +90,16 @@ private fun rememberFolderPicker(sync: SyncService): () -> Unit {
     return { launcher.launch(null) }
 }
 
-/** Abschnitt „Synchronisierung“ in den Einstellungen. */
+/** Seite „Synchronisierung“ in den Einstellungen. */
 @Composable
 fun SyncSettingsSection(sync: SyncService) {
     val s by sync.state.collectAsStateWithLifecycle()
     val pick = rememberFolderPicker(sync)
+    var webDavOpen by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmDisable by remember { mutableStateOf(false) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(sync::export) }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(sync::import) }
     val status = when {
         !s.isConfigured -> "Nicht eingerichtet"
         s.lastError != null -> "Fehler: ${s.lastError}"
@@ -91,44 +109,69 @@ fun SyncSettingsSection(sync: SyncService) {
         else -> "Noch nicht synchronisiert"
     }
     SettingsSection(
-        "Synchronisierung",
-        "Die Daten liegen im versteckten Unterordner „.aniworld-sync“ des gewählten Ordners, z. B. in Google Drive " +
-            "oder Nextcloud. Wähle auf jedem Gerät denselben Ordner; Favoriten, Verlauf, Fortschritt, Sprachen, eigene " +
-            "Intro-Zeiten und Statistik werden dann automatisch abgeglichen, auch mit der iOS-App. Lege den Ordner am besten vorher " +
-            "in der App des Speicherdienstes an.",
+        "Automatisch abgleichen",
+        "Favoriten, Verlauf, Fortschritt, Intro-Zeiten, Statistik und Einstellungen bleiben auf allen Geräten gleich, auch mit der " +
+            "iOS-App. Wähle auf jedem Gerät dasselbe Ziel; die Daten liegen dort im Unterordner „.aniworld-sync“.",
     ) {
-        SettingsRow(
-            "Status",
-            icon = Icons.Outlined.CloudSync,
-            value = status,
-            color = Color.White,
-            trailing = if (s.isSyncing) {
-                { CircularProgressIndicator(Modifier.size(18.dp), color = AniworldColors.Accent, strokeWidth = 2.dp) }
-            } else {
-                null
-            },
-        )
-        if (s.isConfigured && s.folderName != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.CloudSync, contentDescription = null, tint = AniworldColors.Accent, modifier = Modifier.size(20.dp))
+                Text("Status", color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (s.isSyncing) CircularProgressIndicator(Modifier.size(18.dp), color = AniworldColors.Accent, strokeWidth = 2.dp)
+            }
+            Text(
+                status, style = MaterialTheme.typography.bodyMedium,
+                color = if (s.lastError != null) AniworldColors.AccentPink else AniworldColors.TextSecondary,
+                modifier = Modifier.padding(start = 32.dp),
+            )
+        }
+        if (s.folderName != null) {
             RowDivider()
-            SettingsRow("Ordner", icon = Icons.Outlined.Folder, value = s.folderName)
+            SettingsRow(if (s.kind == SyncKind.WebDav) "Online-Speicher" else "Ordner", icon = Icons.Outlined.Folder, value = s.folderName)
         }
         for (device in s.devices) {
             RowDivider()
             SettingsRow(device.name.ifEmpty { "Unbekanntes Gerät" }, icon = Icons.Outlined.PhoneAndroid, value = relative(device.writtenAt))
         }
-        RowDivider()
-        SettingsRow(if (s.isConfigured) "Ordner ändern" else "Ordner wählen", color = AniworldColors.Accent, onClick = pick)
         if (s.isConfigured) {
             RowDivider()
             SettingsRow("Jetzt synchronisieren", icon = Icons.Outlined.Sync, onClick = { if (!s.isSyncing) sync.syncNow() })
+        }
+    }
+    SettingsSection(
+        if (s.isConfigured) "Ziel ändern" else "Ziel wählen",
+        "„Ordner“ zeigt, was dein Handy anbietet, z. B. Nextcloud oder einen Ordner, den eine andere App abgleicht. Google Drive " +
+            "taucht dort bei vielen Handys nicht auf oder lässt sich nicht auswählen; das kann die App nicht ändern. „Online-Speicher“ " +
+            "verbindet die App direkt mit einem Speicher, der WebDAV kann (Nextcloud, ownCloud und viele andere). Google Drive kann " +
+            "kein WebDAV.",
+    ) {
+        SettingsRow("Ordner auf dem Handy", icon = Icons.Outlined.Folder, chevron = true, onClick = pick)
+        RowDivider()
+        SettingsRow("Online-Speicher (WebDAV)", icon = Icons.Outlined.Cloud, chevron = true, onClick = { webDavOpen = true })
+        if (s.isConfigured) {
             RowDivider()
             SettingsRow("Synchronisierung deaktivieren", color = AniworldColors.AccentPink, onClick = { confirmDisable = true })
         }
+    }
+    SettingsSection(
+        "Von Hand übertragen",
+        "Klappt mit jedem Speicher, auch mit Google Drive: Datei speichern oder verschicken und auf dem anderen Gerät öffnen. " +
+            "Beim Öffnen werden beide Stände zusammengeführt.",
+    ) {
+        SettingsRow("Daten in Datei speichern", icon = Icons.Outlined.FileUpload, onClick = {
+            runCatching { export.launch("AniWorld-${java.time.LocalDate.now()}.json") }
+        })
+        RowDivider()
+        SettingsRow("Daten aus Datei übernehmen", icon = Icons.Outlined.FileDownload, onClick = {
+            // Manche Speicher melden JSON-Dateien mit einem anderen Typ.
+            runCatching { import.launch(arrayOf("*/*")) }
+        })
         s.lastBackupAt?.let { at ->
             RowDivider()
             SettingsRow("Letzte Sicherung wiederherstellen (${relative(at)})", icon = Icons.Outlined.Restore, onClick = { confirmRestore = true })
         }
     }
+    if (webDavOpen) WebDavDialog(sync) { webDavOpen = false }
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
@@ -151,7 +194,7 @@ fun SyncSettingsSection(sync: SyncService) {
         AlertDialog(
             onDismissRequest = { confirmDisable = false },
             title = { Text("Synchronisierung deaktivieren?") },
-            text = { Text("Die Daten auf diesem Gerät und im Ordner bleiben erhalten; es wird nur nicht mehr abgeglichen.") },
+            text = { Text("Die Daten auf diesem Gerät und am Speicherort bleiben erhalten; es wird nur nicht mehr abgeglichen.") },
             confirmButton = {
                 TextButton(onClick = { confirmDisable = false; sync.disable() }) { Text("Deaktivieren", color = AniworldColors.AccentPink) }
             },
@@ -160,32 +203,118 @@ fun SyncSettingsSection(sync: SyncService) {
     }
 }
 
-/** Einmaliger Hinweis, solange kein Ordner gewählt ist. */
+/** Zugangsdaten für einen eigenen Online-Speicher; gespeichert wird erst nach einem erfolgreichen Test. */
 @Composable
-fun SyncOnboardingDialog(sync: SyncService) {
-    val pick = rememberFolderPicker(sync)
+private fun WebDavDialog(sync: SyncService, onClose: () -> Unit) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var user by rememberSaveable { mutableStateOf("") }
+    // Absichtlich nicht gesichert: Das Passwort soll nicht im Zustand der App landen.
+    var password by remember { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf("AniWorld") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val ready = url.isNotBlank() && user.isNotBlank() && password.isNotEmpty() && !busy
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        // Knöpfe bleiben über der Tastatur; ein Tipp daneben verwirft die Eingaben nicht.
+        properties = DialogProperties(dismissOnClickOutside = false, decorFitsSystemWindows = false),
+        modifier = Modifier.imePadding(),
+        title = { Text("Online-Speicher verbinden") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            error?.let { Text(it, color = AniworldColors.AccentPink, style = MaterialTheme.typography.bodyMedium) }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Bei Nextcloud reicht die Adresse, die du auch im Browser öffnest. Lege dort unter Einstellungen → Sicherheit ein " +
+                        "eigenes App-Passwort an, statt dein normales zu verwenden.",
+                    color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                )
+                val uri = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next)
+                OutlinedTextField(url, { url = it }, label = { Text("Adresse") }, placeholder = { Text("cloud.beispiel.de") }, singleLine = true, keyboardOptions = uri)
+                OutlinedTextField(user, { user = it }, label = { Text("Benutzername") }, singleLine = true, keyboardOptions = uri.copy(keyboardType = KeyboardType.Email))
+                OutlinedTextField(
+                    password, { password = it }, label = { Text("App-Passwort") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = uri.copy(keyboardType = KeyboardType.Password),
+                )
+                OutlinedTextField(folder, { folder = it }, label = { Text("Ordner") }, singleLine = true, keyboardOptions = uri.copy(imeAction = ImeAction.Done))
+                Text(
+                    "Die Zugangsdaten bleiben verschlüsselt auf diesem Handy und gehen nur an deinen Speicher.",
+                    color = AniworldColors.TextTertiary, style = AppFont.Caption,
+                )
+            }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ready, onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    error = sync.connectWebDav(WebDavAccount(url.trim(), user.trim(), password, folder.trim()))
+                    busy = false
+                    if (error == null) onClose()
+                }
+            }) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = AniworldColors.Accent, strokeWidth = 2.dp)
+                else Text("Verbinden", color = if (ready) AniworldColors.Accent else AniworldColors.TextTertiary, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Abbrechen") } },
+    )
+}
+
+/** Einmaliger Hinweis, solange nichts eingerichtet ist. */
+@Composable
+fun SyncOnboardingDialog(sync: SyncService, onOpenSettings: () -> Unit) {
     AlertDialog(
         onDismissRequest = { sync.skipOnboarding() },
         icon = { Icon(Icons.Outlined.CloudSync, contentDescription = null, tint = AniworldColors.Accent) },
         title = { Text("Geräte synchronisieren") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Favoriten, Weiterschauen-Verlauf und Fortschritt können über einen Ordner, z. B. in Google Drive, " +
-                        "zwischen deinen Geräten abgeglichen werden – auch mit der iOS-App.",
-                )
-                Text(
-                    "Lege dafür vorher einen Ordner an, z. B. „AniWorld“ in der Google-Drive-App – im Auswahlfenster erlaubt das nicht " +
-                        "jeder Speicherdienst. Wähle ihn dann aus und tippe auf „Diesen Ordner verwenden“. Auf weiteren Geräten wählst du denselben Ordner.",
-                    color = AniworldColors.TextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            Text(
+                "Favoriten, Verlauf, Fortschritt und Einstellungen können zwischen deinen Geräten gleich bleiben, auch mit der iOS-App. " +
+                    "Du brauchst dafür einen eigenen Speicher, z. B. Nextcloud, oder überträgst die Daten ab und zu als Datei.",
+            )
         },
         confirmButton = {
-            TextButton(onClick = pick) { Text("Ordner wählen", color = AniworldColors.Accent, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = { sync.skipOnboarding(); onOpenSettings() }) { Text("Einrichten", color = AniworldColors.Accent, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { TextButton(onClick = { sync.skipOnboarding() }) { Text("Später") } },
+    )
+}
+
+/** Beim Start war eine gespeicherte Datei beschädigt. */
+@Composable
+fun StorageDamageDialog(sync: SyncService, damage: StorageDamage) {
+    val what = when {
+        damage.library && damage.stats -> "Deine Bibliothek und die Statistik"
+        damage.library -> "Deine Bibliothek"
+        else -> "Deine Statistik"
+    }
+    val verb = if (damage.library && damage.stats) "konnten" else "konnte"
+    AlertDialog(
+        onDismissRequest = {},
+        icon = { Icon(Icons.Outlined.Restore, contentDescription = null, tint = AniworldColors.Accent) },
+        title = { Text("Daten nicht lesbar") },
+        text = {
+            Text(
+                "$what $verb nicht gelesen werden. Die beschädigte Datei wurde aufgehoben. " + when {
+                    damage.backupAt != null -> "Die letzte Sicherung ist ${relative(damage.backupAt)} entstanden."
+                    else -> "Eine Sicherung gibt es auf diesem Gerät nicht. Ist die Synchronisierung eingerichtet, kommen die Daten von dort zurück."
+                },
+            )
+        },
+        confirmButton = {
+            if (damage.backupAt != null) {
+                TextButton(onClick = sync::recoverFromBackup) { Text("Sicherung wiederherstellen", color = AniworldColors.Accent) }
+            } else {
+                TextButton(onClick = sync::dismissDamage) { Text("OK", color = AniworldColors.Accent) }
+            }
+        },
+        dismissButton = if (damage.backupAt != null) {
+            { TextButton(onClick = sync::dismissDamage) { Text("Leer weitermachen") } }
+        } else null,
     )
 }
 
@@ -209,7 +338,7 @@ fun SyncConflictDialog(sync: SyncService, info: SyncConflict) {
                 Icon(Icons.Outlined.CloudSync, contentDescription = null, tint = AniworldColors.Accent, modifier = Modifier.size(34.dp))
                 Text("Gespeicherte Stände unterscheiden sich", style = AppFont.display(22), color = Color.White, textAlign = TextAlign.Center)
                 Text(
-                    "Dieses Gerät und der Sync-Ordner haben unterschiedliche Daten. Beim Zusammenführen würde Folgendes von diesem Gerät entfernt oder zurückgesetzt:",
+                    "Dieses Gerät und ${if (info.fromFile) "die Datei" else "der Sync-Speicher"} haben unterschiedliche Daten. Beim Zusammenführen würde Folgendes von diesem Gerät entfernt oder zurückgesetzt:",
                     color = AniworldColors.TextSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -219,7 +348,7 @@ fun SyncConflictDialog(sync: SyncService, info: SyncConflict) {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SummaryCard("Dieses Gerät", info.local, Modifier.weight(1f))
-                    SummaryCard("Sync-Ordner", info.remote, Modifier.weight(1f))
+                    SummaryCard(if (info.fromFile) "Datei" else "Sync-Speicher", info.remote, Modifier.weight(1f))
                 }
                 Text(
                     "Vor jeder Auswahl wird eine Sicherung dieses Geräts angelegt. Du kannst sie später in den Einstellungen unter „Synchronisierung“ wiederherstellen.",
@@ -230,7 +359,7 @@ fun SyncConflictDialog(sync: SyncService, info: SyncConflict) {
             Spacer(Modifier.size(14.dp))
             AccentButton("Zusammenführen (empfohlen)", onClick = { sync.resolveConflict(SyncConflictChoice.Merge) }, fillWidth = true)
             TextButton(onClick = { sync.resolveConflict(SyncConflictChoice.KeepLocal) }) { Text("Dieses Gerät behalten", color = AniworldColors.Accent) }
-            TextButton(onClick = { sync.resolveConflict(SyncConflictChoice.AdoptRemote) }) { Text("Ordner übernehmen", color = AniworldColors.Accent) }
+            TextButton(onClick = { sync.resolveConflict(SyncConflictChoice.AdoptRemote) }) { Text(if (info.fromFile) "Datei übernehmen" else "Andere Daten übernehmen", color = AniworldColors.Accent) }
         }
     }
 }

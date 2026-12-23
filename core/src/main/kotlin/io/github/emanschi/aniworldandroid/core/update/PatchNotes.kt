@@ -7,7 +7,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** Ein Eintrag aus `patchnotes.json` (Gegenstück zu `PatchNoteEntry`). */
-data class PatchNoteEntry(val version: String, val date: String, val notes: List<String>)
+data class PatchNoteEntry(
+    val version: String,
+    val date: String,
+    val notes: List<String>,
+    /** Die zwei bis vier wichtigsten Änderungen; der Rest klappt darunter auf. */
+    val highlights: List<String> = emptyList(),
+)
 
 object PatchNotes {
     private val json = Json { ignoreUnknownKeys = true }
@@ -20,6 +26,7 @@ object PatchNotes {
                 version = version,
                 date = (obj["date"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
                 notes = (obj["notes"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                highlights = (obj["highlights"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
             )
         }
 
@@ -37,7 +44,10 @@ object PatchNotes {
         if (!wasInstalled) return Pending(null, allSeen)
         val fresh = all.mapNotNull { entry ->
             val notes = entry.notes.filter { key(entry.version, it) !in seen }
-            if (notes.isEmpty()) null else entry.copy(notes = notes)
+            if (notes.isEmpty()) null else {
+                // Kamen zu einem Eintrag nur ein paar Punkte dazu, werden genau diese gezeigt.
+                entry.copy(notes = notes, highlights = if (notes.size == entry.notes.size) entry.highlights else emptyList())
+            }
         }
         return Pending(fresh.ifEmpty { null }, allSeen)
     }
