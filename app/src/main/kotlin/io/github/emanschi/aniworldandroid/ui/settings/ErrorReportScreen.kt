@@ -3,7 +3,6 @@ package io.github.emanschi.aniworldandroid.ui.settings
 import android.content.ClipData
 import android.content.Intent
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +66,6 @@ fun ErrorReportScreen(onBack: () -> Unit) {
     var report by remember { mutableStateOf(createReport(container)) }
     var copied by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(AniworldColors.Background)) {
         BackBar("Fehler melden", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {

@@ -41,6 +41,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.IntOffset
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -190,8 +202,18 @@ fun AppRoot(container: AppContainer) {
             bottomBar = { BottomBar(nav, currentTab) { currentTab = it } },
         ) { padding ->
             AppBackground(Modifier.padding(bottom = padding.calculateBottomPadding())) {
-                NavHost(nav, startDestination = Tab.Home.route, modifier = Modifier.fillMaxSize()) {
-                    composable(Tab.Home.route) {
+                NavHost(
+                    nav,
+                    startDestination = Tab.Home.route,
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = { PageTransitions.enter(this) },
+                    exitTransition = { PageTransitions.exit(this) },
+                    popEnterTransition = { PageTransitions.popEnter(this) },
+                    popExitTransition = { PageTransitions.popExit(this) },
+                    predictivePopEnterTransition = { PageTransitions.popEnter(this) },
+                    predictivePopExitTransition = { PageTransitions.popExit(this) },
+                ) {
+                    page(Tab.Home.route) {
                         HomeScreen(
                             onOpenSeries = openSeries,
                             onResume = container.playback::resume,
@@ -199,12 +221,12 @@ fun AppRoot(container: AppContainer) {
                             onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
                         )
                     }
-                    composable(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
-                    composable(Tab.Search.route) {
+                    page(Routes.CALENDAR) { CalendarScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    page(Tab.Search.route) {
                         SearchScreen(onOpenSeries = openSeries, onOpenAllSeries = { nav.navigate(Routes.ALL_SERIES) })
                     }
-                    composable(Routes.ALL_SERIES) { AllSeriesScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
-                    composable(
+                    page(Routes.ALL_SERIES) { AllSeriesScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    page(
                         Routes.GENRE,
                         arguments = listOf("slug", "name").map { navArgument(it) { type = NavType.StringType; defaultValue = "" } },
                     ) { entry ->
@@ -216,15 +238,15 @@ fun AppRoot(container: AppContainer) {
                             onOpenSeries = openSeries,
                         )
                     }
-                    composable(Tab.History.route) { HistoryScreen(onOpenSeries = openSeries, onResume = container.playback::resume, onOpenStats = { nav.navigate(Routes.STATS) }) }
-                    composable(Routes.STATS) { StatsScreen(onBack = { nav.popBackStack() }) }
-                    composable(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries, onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) }) }
-                    composable(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
-                    composable(Tab.Settings.route) {
+                    page(Tab.History.route) { HistoryScreen(onOpenSeries = openSeries, onResume = container.playback::resume, onOpenStats = { nav.navigate(Routes.STATS) }) }
+                    page(Routes.STATS) { StatsScreen(onBack = { nav.popBackStack() }) }
+                    page(Tab.Favorites.route) { FavoritesScreen(onOpenSeries = openSeries, onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) }) }
+                    page(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }, onOpenSeries = openSeries) }
+                    page(Tab.Settings.route) {
                         SettingsScreen(onOpenPage = { nav.navigate(Routes.settings(it)) }, onOpenReport = { nav.navigate(Routes.REPORT) })
                     }
-                    composable(Routes.REPORT) { ErrorReportScreen(onBack = { nav.popBackStack() }) }
-                    composable(Routes.SETTINGS_PAGE) { entry ->
+                    page(Routes.REPORT) { ErrorReportScreen(onBack = { nav.popBackStack() }) }
+                    page(Routes.SETTINGS_PAGE) { entry ->
                         SettingsPageScreen(
                             page = SettingsPage.entries.firstOrNull { it.name == entry.arguments?.getString("page") } ?: SettingsPage.Info,
                             onBack = { nav.popBackStack() },
@@ -236,14 +258,14 @@ fun AppRoot(container: AppContainer) {
                             onOpenStats = { nav.navigate(Routes.STATS) },
                         )
                     }
-                    composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }
-                    composable(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
+                    page(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }, onOpenItem = { nav.navigate("licenses/$it") }) }
+                    page(Routes.LICENSE, arguments = listOf(navArgument("index") { type = NavType.IntType })) { entry ->
                         LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
                     }
-                    composable(Routes.PATCHNOTES) { PatchNotesScreen(container.updates, onBack = { nav.popBackStack() }) }
-                    composable(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
-                    composable(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
-                    composable(
+                    page(Routes.PATCHNOTES) { PatchNotesScreen(container.updates, onBack = { nav.popBackStack() }) }
+                    page(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
+                    page(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
+                    page(
                         Routes.SERIES,
                         arguments = listOf("slug", "title", "url", "cover").map {
                             navArgument(it) { type = NavType.StringType; defaultValue = "" }
@@ -263,6 +285,35 @@ fun AppRoot(container: AppContainer) {
             tutorial?.takeIf { showsTutorial }?.let { TutorialScreen(it, container.tutorial::finish) }
         }
     }
+}
+
+/** Seite mit eigenem, deckendem Hintergrund, damit beim Wechsel nicht zwei Seiten durcheinander scheinen. */
+private fun NavGraphBuilder.page(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) = composable(route, arguments) { entry -> AppBackground { content(entry) } }
+
+/** Unterseiten schieben sich von rechts herein und beim Zurückgehen wieder hinaus; Bereiche der unteren Leiste blenden kurz über. */
+private object PageTransitions {
+    private const val MILLIS = 280
+    private const val FADE_MILLIS = 160
+    private val slide = tween<IntOffset>(MILLIS, easing = FastOutSlowInEasing)
+    private val tabs = Tab.entries.map { it.route }.toSet()
+
+    private fun isTab(entry: NavBackStackEntry) = entry.destination.route in tabs
+
+    fun enter(s: AnimatedContentTransitionScope<NavBackStackEntry>): EnterTransition =
+        if (isTab(s.targetState)) fadeIn(tween(FADE_MILLIS)) else slideInHorizontally(slide) { it }
+
+    fun exit(s: AnimatedContentTransitionScope<NavBackStackEntry>): ExitTransition =
+        if (isTab(s.targetState)) fadeOut(tween(1, delayMillis = FADE_MILLIS)) /* bleibt darunter stehen */ else slideOutHorizontally(slide) { -it / 4 }
+
+    fun popEnter(s: AnimatedContentTransitionScope<NavBackStackEntry>): EnterTransition =
+        if (isTab(s.initialState)) EnterTransition.None else slideInHorizontally(slide) { -it / 4 }
+
+    fun popExit(s: AnimatedContentTransitionScope<NavBackStackEntry>): ExitTransition =
+        if (isTab(s.initialState)) fadeOut(tween(FADE_MILLIS)) else slideOutHorizontally(slide) { it }
 }
 
 @Composable
