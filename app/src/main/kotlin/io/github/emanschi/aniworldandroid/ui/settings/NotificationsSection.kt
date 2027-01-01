@@ -106,6 +106,11 @@ fun NotificationsSettingsSection() {
             if (v) requestThen {}
         })
         RowDivider()
+        SwitchRow("Ankündigungen", settings.notifyAnnouncements, { v ->
+            update { it.copy(notifyAnnouncements = v) }
+            if (v) requestThen {}
+        })
+        RowDivider()
         SwitchRow("Streak-Erinnerung", settings.streakReminders, { v ->
             update { it.copy(streakReminders = v) }
             if (v) requestThen { container.streakReminders.reschedule() }
@@ -114,7 +119,7 @@ fun NotificationsSettingsSection() {
             RowDivider()
             SettingsRow("Uhrzeit", icon = Icons.Outlined.Schedule, value = formatMinutes(settings.streakReminderMinutes), onClick = { pickTime = true })
         }
-        val anyOn = settings.notifyNewEpisodes || settings.notifyAppUpdates || settings.streakReminders
+        val anyOn = settings.notifyNewEpisodes || settings.notifyAppUpdates || settings.notifyAnnouncements || settings.streakReminders
         if (anyOn && !allowed) {
             RowDivider()
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

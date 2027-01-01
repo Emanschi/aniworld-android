@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.ui.settings
 
+import io.github.emanschi.aniworldandroid.core.player.SleepTimer
 import io.github.emanschi.aniworldandroid.core.library.IntroLength
 import io.github.emanschi.aniworldandroid.data.StreamQuality
 import io.github.emanschi.aniworldandroid.ui.Format
@@ -133,6 +134,7 @@ fun SettingsPageScreen(
     onOpenCustomSkips: () -> Unit,
     onOpenLogin: () -> Unit,
     onOpenPatchNotes: () -> Unit,
+    onOpenAnnouncements: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenStats: () -> Unit,
 ) {
@@ -153,7 +155,7 @@ fun SettingsPageScreen(
                 SettingsPage.Sync -> SyncSettingsSection(container.sync)
                 SettingsPage.Stats -> StatsPage(onOpenStats)
                 SettingsPage.Notifications -> NotificationsSettingsSection()
-                SettingsPage.Updates -> UpdatesSection(container.updates, onOpenPatchNotes)
+                SettingsPage.Updates -> UpdatesSection(container.updates, onOpenPatchNotes, onOpenAnnouncements)
                 SettingsPage.Info -> InfoPage(onOpenLicenses)
             }
         }
@@ -218,7 +220,8 @@ private fun PlaybackPage(onOpenCustomSkips: () -> Unit) {
     val s by repo.state.collectAsStateWithLifecycle()
     SettingsSection(
         "Wiedergabe",
-        "Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten " +
+        "Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Den " +
+            "Schlaf-Timer stellst du im Player unter „Optionen“, hier wählst du seine Standardzeit. Intro-Zeiten " +
             "legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Ohne eigene Zeiten springt der " +
             "Knopf ${IntroLength.STANDARD} Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.",
     ) {
@@ -226,6 +229,11 @@ private fun PlaybackPage(onOpenCustomSkips: () -> Unit) {
         if (s.autoplayNext) {
             RowDivider()
             StepperRow("Countdown", s.autoplayCountdown, 3..20) { v -> repo.update { it.copy(autoplayCountdown = v) } }
+        }
+        RowDivider()
+        // Dazu der jetzige Wert, falls ein anderes Gerät einen anderen gewählt hat.
+        PickerRow("Schlaf-Timer", s.sleepTimerMinutes, (SleepTimer.STANDARD_MINUTES + s.sleepTimerMinutes).distinct().sorted(), { SleepTimer.mode(it).title }) { v ->
+            repo.update { it.copy(sleepTimerMinutes = v) }
         }
         RowDivider()
         SwitchRow("„Intro überspringen“ anzeigen", s.enableSkipDetection, { v -> repo.update { it.copy(enableSkipDetection = v) } })

@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.notify
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -30,14 +31,23 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** Regelmäßige Prüfung im Hintergrund (Gegenstück zum `BGAppRefreshTask`): neue Folgen und App-Updates. */
+/** Regelmäßige Prüfung im Hintergrund (Gegenstück zum `BGAppRefreshTask`): neue Folgen, App-Updates und Ankündigungen. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as AniworldApplication).container
         val s = container.settings.current
         if (s.notifyNewEpisodes) container.episodeWatcher.runAuto()
         if (s.notifyAppUpdates) container.updates.checkAndNotify()
+        // Ist die App offen, erscheint dort die Ankündigung selbst.
+        if (s.notifyAnnouncements && !isAppOpen()) {
+            container.announcements.checkAndNotify()
+        }
         return Result.success()
+    }
+
+    private fun isAppOpen(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        return info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
     companion object {
@@ -47,7 +57,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun schedule(context: Context, settings: SettingsRepository) {
             val work = WorkManager.getInstance(context)
             val s = settings.current
-            if (!s.notifyNewEpisodes && !s.notifyAppUpdates) {
+            if (!s.notifyNewEpisodes && !s.notifyAppUpdates && !s.notifyAnnouncements) {
                 work.cancelUniqueWork(NAME)
                 return
             }
