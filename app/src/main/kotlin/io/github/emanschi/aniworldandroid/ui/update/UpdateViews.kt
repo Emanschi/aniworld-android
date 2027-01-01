@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid.ui.update
 
+import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.mutableStateOf
@@ -86,10 +87,23 @@ private fun InstallStatus(updates: UpdateManager, state: InstallState) {
                 LinearProgressIndicator(color = AniworldColors.Accent, modifier = Modifier.fillMaxWidth())
             }
         }
-        InstallState.Installing -> Text(
-            "Bestätige die Installation im Android-Fenster.",
-            color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
-        )
+        is InstallState.Installing -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                if (state.waiting) {
+                    "Kein Fenster von Android zu sehen? Manche Geräte zeigen es nicht von selbst. Dann geht es so:"
+                } else {
+                    "Bestätige die Installation im Android-Fenster. Die App schließt sich dabei kurz."
+                },
+                color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+            )
+            if (state.waiting) {
+                if (state.confirm != null) {
+                    TextButton(onClick = { updates.openConfirmation(context) }) { Text("Fenster noch einmal öffnen", color = AniworldColors.Accent) }
+                }
+                TextButton(onClick = { updates.openApk(context) }) { Text("Geladene Datei direkt öffnen", color = AniworldColors.Accent) }
+                TextButton(onClick = { openUrl(context, GitHubReleases.RELEASES_PAGE) }) { Text("Im Browser herunterladen", color = AniworldColors.Accent) }
+            }
+        }
         InstallState.NeedsPermission -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "Erlaube AniWorld einmalig, Apps zu installieren. Danach erneut auf „Jetzt aktualisieren“ tippen.",
@@ -109,7 +123,7 @@ private fun InstallStatus(updates: UpdateManager, state: InstallState) {
 fun UpdateDialog(updates: UpdateManager, update: AppUpdate) {
     val install by updates.install.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val busy = install is InstallState.Downloading || install == InstallState.Installing
+    val busy = install is InstallState.Downloading || install is InstallState.Installing
     AlertDialog(
         onDismissRequest = { if (!busy) updates.postpone() },
         icon = { Icon(Icons.Outlined.NewReleases, contentDescription = null, tint = AniworldColors.Accent) },
@@ -124,8 +138,10 @@ fun UpdateDialog(updates: UpdateManager, update: AppUpdate) {
             }
         },
         confirmButton = {
-            if (update.apkUrl != null) {
-                TextButton(onClick = { updates.installUpdate(update) }, enabled = !busy) {
+            if (busy) {
+                // Läuft schon; die nächsten Schritte stehen im Text.
+            } else if (update.apkUrl != null) {
+                TextButton(onClick = { updates.installUpdate(update, context) }) {
                     Text("Jetzt aktualisieren", color = AniworldColors.Accent, fontWeight = FontWeight.SemiBold)
                 }
             } else {
@@ -142,7 +158,7 @@ fun UpdateDialog(updates: UpdateManager, update: AppUpdate) {
 
 /** Abschnitt „App & Updates“ in den Einstellungen. */
 @Composable
-fun UpdatesSection(updates: UpdateManager, onOpenPatchNotes: () -> Unit) {
+fun UpdatesSection(updates: UpdateManager, onOpenPatchNotes: () -> Unit, onOpenAnnouncements: () -> Unit) {
     val check by updates.check.collectAsStateWithLifecycle()
     val install by updates.install.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -164,13 +180,13 @@ fun UpdatesSection(updates: UpdateManager, onOpenPatchNotes: () -> Unit) {
             }
             is CheckState.Available -> {
                 RowDivider()
-                val busy = install is InstallState.Downloading || install == InstallState.Installing
+                val busy = install is InstallState.Downloading || install is InstallState.Installing
                 if (c.update.apkUrl != null) {
                     SettingsRow(
                         "Version ${c.update.version} jetzt installieren",
                         icon = Icons.Outlined.Download,
                         color = AniworldColors.Accent,
-                        onClick = { if (!busy) updates.installUpdate(c.update) },
+                        onClick = { if (!busy) updates.installUpdate(c.update, context) },
                     )
                 } else {
                     SettingsRow(
@@ -192,6 +208,8 @@ fun UpdatesSection(updates: UpdateManager, onOpenPatchNotes: () -> Unit) {
         }
         RowDivider()
         SettingsRow("Alle Versionen auf GitHub", icon = Icons.Outlined.OpenInNew, onClick = { openUrl(context, GitHubReleases.RELEASES_PAGE) })
+        RowDivider()
+        SettingsRow("Ankündigungen", icon = Icons.Outlined.Campaign, chevron = true, onClick = onOpenAnnouncements)
         RowDivider()
         SettingsRow("Patchnotes anzeigen", icon = Icons.Outlined.Notes, chevron = true, onClick = onOpenPatchNotes)
     }

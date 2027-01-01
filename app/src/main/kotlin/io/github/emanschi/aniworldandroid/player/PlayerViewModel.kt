@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.player
 
+import io.github.emanschi.aniworldandroid.core.player.SleepTimer
+import android.os.SystemClock
 import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
 import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
 import io.github.emanschi.aniworldandroid.core.library.IntroLength
@@ -93,6 +95,8 @@ data class PlayerUiState(
     val currentLanguage: StreamLanguage? = null,
     val currentHoster: String? = null,
     val hasNext: Boolean = false,
+    /** Laufender Schlaf-Timer. */
+    val sleepTimer: SleepTimer? = null,
     /** Sprung-Knopf („Intro überspringen“), auch bei ausgeblendeter Bedienung sichtbar. */
     val skipPill: SkipPill? = null,
     /** Eigene Zeiten für diese Folge bzw. Staffel. */
@@ -459,6 +463,11 @@ class PlayerViewModel(
         saveProgress(atEnd = true)
         recorder.markEnded()
         _state.update { it.copy(offersNext = false) }
+        if (_state.value.sleepTimer?.mode == SleepTimer.Mode.EndOfEpisode) {
+            // „Nach dieser Folge“: keine nächste starten.
+            setSleepTimer(null)
+            return
+        }
         if (!settings.current.autoplayNext) return
         val gen = generation
         viewModelScope.launch {
@@ -514,6 +523,7 @@ class PlayerViewModel(
             isPlaying = readyForSaving && player.isPlaying && !_state.value.isScrubbing,
             rate = player.playbackParameters.speed.toDouble(),
         )
+        tickSleepTimer(isPlaying = player.isPlaying)
         if (!readyForSaving || _state.value.isScrubbing) return
         val d = player.duration
         _state.update {
@@ -738,6 +748,31 @@ class PlayerViewModel(
     /** Antwort auf den Hinweis: diese Folge laden, sobald WLAN da ist. */
     fun downloadLaterOnWifi() {
         downloads.download(series, listOf(episode), _state.value.currentLanguage, onlyOnWifi = true)
+    }
+
+    // Schlaf-Timer
+
+    /** Der Standard aus den Einstellungen; der Timer läuft erst, wenn der User etwas auswählt. */
+    val standardSleepMode: SleepTimer.Mode get() = SleepTimer.mode(settings.current.sleepTimerMinutes)
+
+    /** `null` schaltet ihn aus. */
+    fun setSleepTimer(mode: SleepTimer.Mode?) {
+        _state.update { it.copy(sleepTimer = mode?.let(::SleepTimer)) }
+        player.volume = 1f
+        if (mode != null) log.add(LogStep.SleepTimerSet)
+    }
+
+    private fun tickSleepTimer(isPlaying: Boolean) {
+        val timer = _state.value.sleepTimer?.tick(isPlaying, SystemClock.elapsedRealtime() / 1000.0) ?: return
+        if (timer.isUp) {
+            if (casting) cast.pause() else player.pause()
+            setSleepTimer(null)
+            saveProgress()
+            return
+        }
+        _state.update { it.copy(sleepTimer = timer) }
+        // Der Fernseher hat seine eigene Lautstärke, die bleibt, wie sie ist.
+        if (!casting && player.volume != timer.volume) player.volume = timer.volume
     }
 
     // Autoplay
@@ -975,6 +1010,7 @@ class PlayerViewModel(
         val c = cast.state.value
         val playing = c.phase == CastUiState.Phase.Active && !c.isPaused && !c.isBuffering
         recorder.tick(Instant.now(), c.position, durationSeconds(), isPlaying = readyForSaving && playing && !_state.value.isScrubbing, rate = 1.0, remote = true)
+        tickSleepTimer(isPlaying = playing)
         if (_state.value.isScrubbing) return
         castStatusChanged()
         updateSkips(c.position)

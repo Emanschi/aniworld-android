@@ -21,6 +21,7 @@ object Notifier {
     const val CHANNEL_EPISODES = "new_episodes"
     const val CHANNEL_UPDATES = "app_updates"
     const val CHANNEL_STREAK = "streak"
+    const val CHANNEL_ANNOUNCEMENTS = "announcements"
 
     const val EXTRA_SLUG = "notify.slug"
     const val EXTRA_TITLE = "notify.title"
@@ -34,6 +35,7 @@ object Notifier {
                 NotificationChannel(CHANNEL_EPISODES, context.getString(R.string.channel_new_episodes), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_UPDATES, context.getString(R.string.channel_app_updates), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CHANNEL_STREAK, context.getString(R.string.channel_streak), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_ANNOUNCEMENTS, context.getString(R.string.channel_announcements), NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
     }
@@ -69,6 +71,8 @@ object Notifier {
         val url = intent.getStringExtra(EXTRA_URL) ?: return null
         return SeriesSummary(slug = slug, title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifEmpty { slug }, url = url)
     }
+
+    fun cancel(context: Context, tag: String) = NotificationManagerCompat.from(context).cancel(tag, 0)
 
     fun post(context: Context, channel: String, tag: String, title: String, body: String, series: SeriesSummary? = null) {
         if (!canNotify(context)) return

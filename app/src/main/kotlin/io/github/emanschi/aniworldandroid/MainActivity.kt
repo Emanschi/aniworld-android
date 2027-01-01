@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         // Bei jedem Start bzw. jeder Rückkehr nach Updates suchen (höchstens einmal pro Minute).
         val container = (application as AniworldApplication).container
         container.updates.check()
+        container.announcements.check()
         // Neue Folgen beim Öffnen prüfen (höchstens alle 30 Minuten) und Hintergrund-Prüfung planen.
         lifecycleScope.launch { container.episodeWatcher.runIfDue() }
         RefreshWorker.schedule(this, container.settings)

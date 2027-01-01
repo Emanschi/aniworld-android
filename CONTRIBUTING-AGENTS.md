@@ -35,6 +35,13 @@ Basis-Package: `io.github.emanschi.aniworldandroid` (Kern: `….core`).
 - Abhängigkeiten werden manuell verdrahtet (ein App-Container in `Application`), kein DI-Framework,
   solange es nicht nötig ist.
 
+## Ankündigungen
+
+Nachrichten an alle Nutzer ohne App-Update. Nur der Repo-Besitzer schreibt sie und entscheidet darüber. Beide Apps
+lesen dieselbe Quelle: offene Issues von `Emanschi` mit dem Label `announcement` im **iOS-Repo**. Ablauf und Format
+stehen in der `CONTRIBUTING-AGENTS.md` des iOS-Repos. Was nur eine App betrifft, im Titel kenntlich machen
+(„Android: …“). Code: `Announcement.kt`, `AnnouncementCenter.kt`.
+
 ## Regeln
 
 - Abhängigkeiten nur mit GPL-kompatibler Lizenz und Pflichtangaben laut [AGENTS.md](AGENTS.md).

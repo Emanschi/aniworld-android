@@ -36,12 +36,13 @@ Voraussetzung ist Android 8.0 oder neuer. Die App gibt es nicht im Play Store.
 ## Funktionen
 
 - **Entdecken:** Suche, Startseite, Genres und ein Kalender für neue Folgen
-- **Player:** Eigener Player (Media3/ExoPlayer) mit Bild im Bild, Intro überspringen und Autoplay
+- **Player:** Eigener Player (Media3/ExoPlayer) mit Bild im Bild, Intro überspringen, Autoplay und Schlaf-Timer
 - **Sprachen und Hoster:** GerDub, GerSub und EngSub; mehrere Hoster mit automatischem Fallback
 - **Downloads:** Einzelne Folgen und ganze Staffeln zum Offline-Schauen, auf Wunsch automatisch nachgeladen
 - **Chromecast:** Streamen auf den Fernseher, ohne Google-SDK
 - **Merken:** Favoriten, Weiterschauen mit Fortschritt, Benachrichtigungen bei neuen Folgen und ein Widget
 - **Statistiken:** Streak und Monatsrückblick
+- **Ankündigungen:** Hinweise des Entwicklers, z. B. bei Störungen, direkt in der App
 - **Sync:** Optional über deinen eigenen Speicher, auch zusammen mit der iOS-App (siehe unten)
 
 **Datenschutz:** Kein Account nötig, keine eigenen Server, kein Tracking.
