@@ -106,7 +106,11 @@ class SyncService(
      * Die Bibliothek war beim Start beschädigt: Bis zum ersten vollständigen Abgleich wird auch die eigene Datei
      * gelesen und nichts geschrieben, sonst überschriebe der leere Stand die letzte gute Kopie.
      */
-    private var recovering = library.wasDamaged || stats.wasDamaged
+    private var recovering = library.wasDamaged || stats.wasDamaged || (kind() != null && prefs.getBoolean(KEY_RECOVERING, false))
+        set(value) {
+            field = value
+            prefs.edit().putBoolean(KEY_RECOVERING, value).apply()
+        }
 
     private val _state = MutableStateFlow(
         SyncUiState(
@@ -143,7 +147,9 @@ class SyncService(
         library.onReset = { backups.deleteAutomatic() }
         val backupAt = backups.latest()?.createdAt
         val offer = kind() == null && !prefs.getBoolean(KEY_DISMISSED, false)
-        val damage = if (recovering) {
+        // Gemerkt, falls die App vor dem Abgleich beendet wird und die Datei beim nächsten Start wieder lesbar (aber leer) ist.
+        if (recovering) recovering = true
+        val damage = if (library.wasDamaged || stats.wasDamaged) {
             log.addError(LogStep.FileDamaged, null)
             StorageDamage(library.wasDamaged, stats.wasDamaged, newestBackup()?.createdAt)
         } else {
@@ -182,7 +188,14 @@ class SyncService(
         requestSync(Mode.Full, force = true)
     }
 
-    fun dismissDamage() = _state.update { it.copy(damage = null) }
+    fun dismissDamage() {
+        _state.update { it.copy(damage = null) }
+        // Die Kopie daneben bleibt; die Datei selbst wird lesbar, sonst käme die Meldung bei jedem Start wieder.
+        if (library.wasDamaged) library.flush()
+        if (stats.wasDamaged) stats.flush()
+        if (kind() == null) recovering = false
+    }
+
     fun dismissNotice() = _state.update { it.copy(notice = null) }
 
     /** App kommt in den Vordergrund. */
@@ -488,6 +501,7 @@ class SyncService(
     private companion object {
         const val KEY_TREE = "treeUri"
         const val KEY_FOLDER_NAME = "folderName"
+        const val KEY_RECOVERING = "recovering"
         const val KEY_DISMISSED = "onboardingDismissed"
         const val KEY_LAST_SYNC = "lastSyncAt"
         const val DEBOUNCE_MILLIS = 5_000L

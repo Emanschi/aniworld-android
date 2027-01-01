@@ -1,5 +1,7 @@
 package io.github.emanschi.aniworldandroid.ui
 
+import io.github.emanschi.aniworldandroid.ui.update.AnnouncementsScreen
+import io.github.emanschi.aniworldandroid.ui.update.AnnouncementDialog
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.emanschi.aniworldandroid.ui.settings.ErrorReportScreen
 import io.github.emanschi.aniworldandroid.ui.settings.SettingsPage
@@ -110,6 +112,7 @@ object Routes {
     const val CUSTOM_SKIPS = "custom-skips"
     const val LOGIN = "login"
     const val PATCHNOTES = "patchnotes"
+    const val ANNOUNCEMENTS = "announcements"
     const val DOWNLOADS = "downloads"
     const val STATS = "stats"
     const val CALENDAR = "calendar"
@@ -150,6 +153,7 @@ fun AppRoot(container: AppContainer) {
         val updateCheck by container.updates.check.collectAsStateWithLifecycle()
         val postponed by container.updates.postponed.collectAsStateWithLifecycle()
         val tutorial by container.tutorial.pending.collectAsStateWithLifecycle()
+        val announcements by container.announcements.unread.collectAsStateWithLifecycle()
         val syncState by container.sync.state.collectAsStateWithLifecycle()
         val playbackNotice by container.playback.notice.collectAsStateWithLifecycle()
         val downloadNotice by container.downloads.notice.collectAsStateWithLifecycle()
@@ -169,6 +173,7 @@ fun AppRoot(container: AppContainer) {
             sync != null -> NoticeDialog("Synchronisierung", sync, container.sync::dismissNotice)
             notes != null -> PatchNotesDialog(notes) { patchNotes = null }
             tutorial != null -> Unit // liegt über der App, siehe unten
+            announcements.isNotEmpty() -> AnnouncementDialog(announcements) { container.announcements.markSeen(announcements) }
             update != null -> UpdateDialog(container.updates, update)
             syncState.showOnboarding -> SyncOnboardingDialog(container.sync) { nav.navigate(Routes.settings(SettingsPage.Sync)) }
         }
@@ -254,6 +259,7 @@ fun AppRoot(container: AppContainer) {
                             onOpenCustomSkips = { nav.navigate(Routes.CUSTOM_SKIPS) },
                             onOpenLogin = { nav.navigate(Routes.LOGIN) },
                             onOpenPatchNotes = { nav.navigate(Routes.PATCHNOTES) },
+                            onOpenAnnouncements = { nav.navigate(Routes.ANNOUNCEMENTS) },
                             onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
                             onOpenStats = { nav.navigate(Routes.STATS) },
                         )
@@ -263,6 +269,7 @@ fun AppRoot(container: AppContainer) {
                         LicenseDetailScreen(entry.arguments?.getInt("index") ?: 0, onBack = { nav.popBackStack() })
                     }
                     page(Routes.PATCHNOTES) { PatchNotesScreen(container.updates, onBack = { nav.popBackStack() }) }
+                    page(Routes.ANNOUNCEMENTS) { AnnouncementsScreen(container.announcements, onBack = { nav.popBackStack() }) }
                     page(Routes.LOGIN) { LoginScreen(onClose = { nav.popBackStack() }) }
                     page(Routes.CUSTOM_SKIPS) { CustomSkipListScreen(onBack = { nav.popBackStack() }) }
                     page(

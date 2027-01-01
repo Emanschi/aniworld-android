@@ -56,6 +56,8 @@ data class AppSettings(
     val autoplayNext: Boolean = true,
     /** Countdown vor dem Autoplay in Sekunden. */
     val autoplayCountdown: Int = 8,
+    /** Erster Vorschlag des Schlaf-Timers in Minuten, 0 = nach der Folge. Er startet nie von selbst. */
+    val sleepTimerMinutes: Int = 30,
     /** Knopf „Intro überspringen“ im Player. */
     val enableSkipDetection: Boolean = true,
     val autoSkipIntro: Boolean = false,
@@ -76,6 +78,8 @@ data class AppSettings(
     val notifyNewEpisodes: Boolean = false,
     /** Mitteilung bei einer neuen App-Version. */
     val notifyAppUpdates: Boolean = true,
+    /** Mitteilung bei einer Ankündigung des Entwicklers. */
+    val notifyAnnouncements: Boolean = true,
     /** Tägliche Erinnerung, solange der Streak offen ist. */
     val streakReminders: Boolean = false,
     /** Uhrzeit der Streak-Erinnerung in Minuten ab Mitternacht. */
@@ -180,12 +184,14 @@ class SettingsRepository(private val prefs: SharedPreferences) {
             items("settings.hosterPriority", null, { it.hosterPriority }) { copy(hosterPriority = it) },
             bool("settings.autoplayNext", { it.autoplayNext }) { copy(autoplayNext = it) },
             int("settings.autoplayCountdown", 1..60, { it.autoplayCountdown }) { copy(autoplayCountdown = it) },
+            int("settings.sleepTimerMinutes", 0..180, { it.sleepTimerMinutes }) { copy(sleepTimerMinutes = it) },
             text("settings.castReceiverAppID", null, { it.castReceiverAppId }) { copy(castReceiverAppId = it) },
             bool("settings.enableSkipDetection", { it.enableSkipDetection }) { copy(enableSkipDetection = it) },
             bool("settings.autoSkipIntro", { it.autoSkipIntro }) { copy(autoSkipIntro = it) },
             bool("settings.verifyStreams", { it.verifyStreams }) { copy(verifyStreams = it) },
             bool("settings.notifyNewEpisodes", { it.notifyNewEpisodes }) { copy(notifyNewEpisodes = it) },
             bool("settings.notifyAppUpdates", { it.notifyAppUpdates }) { copy(notifyAppUpdates = it) },
+            bool("settings.notifyAnnouncements", { it.notifyAnnouncements }) { copy(notifyAnnouncements = it) },
             bool("settings.streakReminders", { it.streakReminders }) { copy(streakReminders = it) },
             int("settings.streakReminderMinutes", 0..<24 * 60, { it.streakReminderMinutes }) { copy(streakReminderMinutes = it) },
             bool("settings.autoDeleteWatchedDownloads", { it.autoDeleteWatchedDownloads }) { copy(autoDeleteWatchedDownloads = it) },

@@ -1,5 +1,11 @@
 package io.github.emanschi.aniworldandroid.player
 
+import android.view.WindowManager
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Bedtime
+import io.github.emanschi.aniworldandroid.core.player.SleepTimer
 import io.github.emanschi.aniworldandroid.ui.settings.ErrorReportScreen
 import androidx.compose.material.icons.filled.CheckCircle
 import android.app.Activity
@@ -95,7 +101,7 @@ import io.github.emanschi.aniworldandroid.ui.theme.AniworldColors
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private enum class Sheet { Options, Episodes, Cast }
+private enum class Sheet { Options, Episodes, Cast, Sleep }
 
 /** Kurze Rückmeldung zu Doppeltippen oder Wischen. */
 private sealed interface GestureFeedback {
@@ -125,6 +131,12 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     BackHandler { if (reportOpen) reportOpen = false else if (loginOpen) loginOpen = false else if (editorOpen) editorOpen = false else onClose() }
 
+    // Nur solange etwas läuft oder lädt; pausiert (z. B. vom Schlaf-Timer) darf der Bildschirm ausgehen.
+    val keepScreenOn = state.isPlaying || state.isBuffering || state.loading != null || state.countdown != null
+    LaunchedEffect(keepScreenOn) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (keepScreenOn) activity?.window?.addFlags(flag) else activity?.window?.clearFlags(flag)
+    }
     LaunchedEffect(controlsVisible) { vm.setControlsVisible(controlsVisible) }
     LaunchedEffect(feedback) {
         if (feedback != null) {
@@ -238,6 +250,7 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
                 TopBar(
                     state, onClose, onOptions = { sheet = Sheet.Options; touch() },
                     casting = cast.isActive, onCast = { sheet = Sheet.Cast; touch() },
+                    onSleepTimer = { sheet = Sheet.Sleep; touch() },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 when {
@@ -314,15 +327,16 @@ fun PlayerScreen(vm: PlayerViewModel, inPip: Boolean, onClose: () -> Unit) {
     }
 
     when (sheet) {
-        Sheet.Options -> OptionsSheet(state, vm) { sheet = null }
+        Sheet.Options -> OptionsSheet(state, vm, onSleepTimer = { sheet = Sheet.Sleep }) { sheet = null }
         Sheet.Episodes -> EpisodesSheet(state, onPick = { vm.playEpisode(it); sheet = null }) { sheet = null }
         Sheet.Cast -> CastDevicesSheet(vm) { sheet = null }
+        Sheet.Sleep -> SleepTimerSheet(state, vm) { sheet = null }
         null -> Unit
     }
 }
 
 @Composable
-private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> Unit, casting: Boolean, onCast: () -> Unit, modifier: Modifier) {
+private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> Unit, casting: Boolean, onCast: () -> Unit, onSleepTimer: () -> Unit, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundIcon(Icons.Filled.Close, "Schließen", onClose)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -330,6 +344,22 @@ private fun TopBar(state: PlayerUiState, onClose: () -> Unit, onOptions: () -> U
             val ep = state.episode
             val sub = listOf(ep.code, ep.title.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
             Text(sub, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        state.sleepTimer?.let { timer ->
+            Row(
+                Modifier
+                    .height(44.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = "Schlaf-Timer ändern", onClick = onSleepTimer)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.Bedtime, contentDescription = "Schlaf-Timer", tint = Color.White, modifier = Modifier.size(18.dp))
+                Text(timer.shortText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Spacer(Modifier.width(10.dp))
         }
         RoundIcon(if (casting) Icons.Outlined.CastConnected else Icons.Outlined.Cast, "Auf Fernseher streamen", onCast)
         Spacer(Modifier.width(10.dp))
@@ -463,9 +493,11 @@ private fun ErrorView(message: String, onRetry: () -> Unit, onOtherHoster: () ->
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OptionsSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+private fun OptionsSheet(state: PlayerUiState, vm: PlayerViewModel, onSleepTimer: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AniworldColors.SurfaceHigh) {
         LazyColumn(Modifier.padding(bottom = 24.dp)) {
+            item { SheetHeader("Schlaf-Timer") }
+            item { SheetRow(state.sleepTimer?.longText?.let { "Läuft: $it" } ?: "Aus", selected = false, chevron = true, onClick = onSleepTimer) }
             if (state.hasDownload) {
                 item { SheetHeader("Quelle") }
                 item { SheetRow("Download abspielen", state.playsDownload) { vm.playFromDownload(true); onDismiss() } }
@@ -486,6 +518,29 @@ private fun OptionsSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: (
             item { SheetHeader("Geschwindigkeit") }
             items(PlayerViewModel.Rates) { rate ->
                 SheetRow(rateText(rate), rate == state.rate) { vm.setRate(rate); onDismiss() }
+            }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+    val standard = vm.standardSleepMode
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AniworldColors.SurfaceHigh) {
+        LazyColumn(Modifier.padding(bottom = 24.dp)) {
+            item { SheetHeader(state.sleepTimer?.let { "Schlaf-Timer · ${it.longText}" } ?: "Schlaf-Timer") }
+            items(SleepTimer.choices(standard)) { mode ->
+                SheetRow(if (mode == standard) "${mode.title} (Standard)" else mode.title, mode == state.sleepTimer?.mode) { vm.setSleepTimer(mode); onDismiss() }
+            }
+            if (state.sleepTimer != null) item { SheetRow("Ausschalten", false) { vm.setSleepTimer(null); onDismiss() } }
+            item {
+                Text(
+                    "Danach pausiert die Wiedergabe, auch auf dem Fernseher. Gezählt wird nur, solange die Folge läuft. Den Standard änderst du " +
+                        "in den Einstellungen unter „Wiedergabe & Intro“.",
+                    color = AniworldColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
             }
         }
     }
@@ -514,7 +569,7 @@ private fun SheetHeader(text: String) {
 }
 
 @Composable
-private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, watched: Boolean = false, onClick: () -> Unit) {
+private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, watched: Boolean = false, chevron: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -531,6 +586,7 @@ private fun SheetRow(text: String, selected: Boolean, enabled: Boolean = true, w
         )
         if (watched) Icon(Icons.Filled.CheckCircle, contentDescription = "Gesehen", tint = Color(0xFF43C46B), modifier = Modifier.padding(end = 10.dp).size(18.dp))
         if (selected) Icon(Icons.Filled.Check, contentDescription = "Ausgewählt", tint = AniworldColors.Accent)
+        if (chevron) Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = AniworldColors.TextSecondary)
     }
 }
 

@@ -1,5 +1,10 @@
 package io.github.emanschi.aniworldandroid.update
 
+import kotlinx.coroutines.delay
+import java.lang.ref.WeakReference
+import io.github.emanschi.aniworldandroid.core.diagnostics.LogStep
+import io.github.emanschi.aniworldandroid.core.diagnostics.EventLog
+import androidx.core.content.FileProvider
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -34,7 +39,7 @@ import java.util.concurrent.TimeUnit
  * die signierte APK aus dem Release wird geladen und an den System-Installer übergeben. Android prüft
  * dabei, dass sie mit demselben Schlüssel signiert ist wie die installierte App.
  */
-class UpdateManager(context: Context, private val installedVersion: String) {
+class UpdateManager(context: Context, private val installedVersion: String, private val log: EventLog) {
     sealed interface CheckState {
         data object Idle : CheckState
         data object Checking : CheckState
@@ -47,7 +52,11 @@ class UpdateManager(context: Context, private val installedVersion: String) {
     sealed interface InstallState {
         data object None : InstallState
         data class Downloading(val progress: Float?) : InstallState
-        data object Installing : InstallState
+        /**
+         * An Android übergeben. [confirm] öffnet das Bestätigungsfenster (noch einmal); [waiting] heißt: Es ist
+         * seit einer Weile nichts passiert, manche Geräte zeigen das Fenster nicht von selbst.
+         */
+        data class Installing(val confirm: Intent? = null, val waiting: Boolean = false) : InstallState
         /** Die App darf noch keine Updates installieren; der User muss es in den Einstellungen erlauben. */
         data object NeedsPermission : InstallState
         data class Failed(val message: String) : InstallState
@@ -71,10 +80,21 @@ class UpdateManager(context: Context, private val installedVersion: String) {
     val postponed: StateFlow<String?> = _postponed.asStateFlow()
 
     private var downloadJob: Job? = null
+    private var waitJob: Job? = null
+    @Volatile private var sessionId: Int? = null
+    private var loadedApk: File? = null
+    /** Aus diesem Fenster wurde das Update gestartet; einige Geräte lassen Fenster nur von dort aus öffnen. */
+    private var screen = WeakReference<Context>(null)
 
     val version get() = installedVersion
+    private val updatesDir get() = File(appContext.cacheDir, "updates")
 
     init {
+        // Reste eines früheren Updates; eine gerade laufende Installation braucht ihre Datei noch.
+        scope.launch(Dispatchers.IO) {
+            val old = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            updatesDir.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+        }
         prefs.getString(KEY_CACHE, null)?.let { body ->
             runCatching { GitHubReleases.parseLatest(body, installedVersion) }.getOrNull()
                 ?.let { _check.value = CheckState.Available(it) }
@@ -137,8 +157,9 @@ class UpdateManager(context: Context, private val installedVersion: String) {
     }
 
     /** Lädt die APK des Updates und startet die Installation. */
-    fun installUpdate(update: AppUpdate) {
+    fun installUpdate(update: AppUpdate, from: Context) {
         val url = update.apkUrl ?: return
+        screen = WeakReference(from)
         if (downloadJob?.isActive == true) return
         if (!canInstall()) {
             _install.value = InstallState.NeedsPermission
@@ -146,7 +167,7 @@ class UpdateManager(context: Context, private val installedVersion: String) {
         }
         downloadJob = scope.launch {
             _install.value = InstallState.Downloading(null)
-            val file = File(appContext.cacheDir, "updates/AniWorld-${update.version}.apk")
+            val file = File(updatesDir, "AniWorld-${update.version}.apk")
             val ok = withContext(Dispatchers.IO) {
                 runCatching { download(url, file, update.apkSize) }.isSuccess
             }
@@ -154,16 +175,68 @@ class UpdateManager(context: Context, private val installedVersion: String) {
                 _install.value = InstallState.Failed("Der Download ist fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.")
                 return@launch
             }
-            _install.value = InstallState.Installing
-            val started = withContext(Dispatchers.IO) { runCatching { startInstall(file) } }
-            started.exceptionOrNull()?.let {
-                _install.value = InstallState.Failed("Die Installation konnte nicht gestartet werden.")
+            log.add(LogStep.UpdateLoaded)
+            loadedApk = file
+            _install.value = InstallState.Installing()
+            watchForAnswer()
+            withContext(Dispatchers.IO) { runCatching { startInstall(file) } }.exceptionOrNull()?.let {
+                log.addError(LogStep.UpdateFailed, it)
+                // Der andere Weg kommt ohne diese Schnittstelle aus.
+                _install.value = InstallState.Installing(waiting = true)
             }
         }
     }
 
+    /** Kommt keine Antwort, bietet die Oberfläche andere Wege an, statt endlos zu warten. */
+    private fun watchForAnswer() {
+        waitJob?.cancel()
+        waitJob = scope.launch {
+            delay(WAIT_MILLIS)
+            val state = _install.value as? InstallState.Installing ?: return@launch
+            if (state.confirm == null) log.addError(LogStep.UpdateSilent, null)
+            _install.value = state.copy(waiting = true)
+        }
+    }
+
+    /** Android will die Bestätigung des Users: Fenster öffnen und für einen zweiten Versuch merken. */
+    internal fun onConfirmationNeeded(confirm: Intent) {
+        if (_install.value !is InstallState.Installing) return
+        log.add(LogStep.UpdateAsked)
+        _install.value = InstallState.Installing(confirm)
+        watchForAnswer()
+        openConfirmation(screen.get() ?: appContext)
+    }
+
+    fun openConfirmation(from: Context) {
+        val state = _install.value as? InstallState.Installing ?: return
+        val confirm = state.confirm ?: return
+        if (!open(from, Intent(confirm))) _install.value = state.copy(waiting = true)
+    }
+
+    /** Anderer Weg: die geladene APK wie aus einem Dateimanager öffnen. */
+    fun openApk(from: Context) {
+        val apk = loadedApk?.takeIf { it.isFile } ?: return run {
+            _install.value = InstallState.Failed("Die geladene Datei ist nicht mehr da. Versuche es erneut.")
+        }
+        // Die erste Installation verwerfen, ihre Absage zählt dann nicht mehr.
+        sessionId?.let { id -> sessionId = null; runCatching { appContext.packageManager.packageInstaller.abandonSession(id) } }
+        waitJob?.cancel()
+        log.add(LogStep.UpdateOtherWay)
+        val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.files", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        _install.value = if (open(from, intent)) InstallState.Installing(waiting = true)
+        else InstallState.Failed("Android konnte die Datei nicht öffnen. Lade das Update über GitHub herunter.")
+    }
+
+    private fun open(from: Context, intent: Intent): Boolean =
+        runCatching { from.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
     fun cancelDownload() {
         downloadJob?.cancel()
+        waitJob?.cancel()
+        sessionId?.let { id -> sessionId = null; runCatching { appContext.packageManager.packageInstaller.abandonSession(id) } }
         _install.value = InstallState.None
     }
 
@@ -218,7 +291,10 @@ class UpdateManager(context: Context, private val installedVersion: String) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
         }
+        // Hängengebliebene Versuche von früher aufräumen.
+        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val sessionId = installer.createSession(params)
+        this.sessionId = sessionId
         installer.openSession(sessionId).use { session ->
             apk.inputStream().use { input ->
                 session.openWrite("base.apk", 0, apk.length()).use { out ->
@@ -235,7 +311,13 @@ class UpdateManager(context: Context, private val installedVersion: String) {
     }
 
     /** Rückmeldung des System-Installers. */
-    internal fun onInstallStatus(status: Int, message: String?) {
+    internal fun onInstallStatus(session: Int, status: Int, message: String?) {
+        if (session != sessionId) return // verworfen, weil inzwischen ein anderer Weg läuft
+        sessionId = null
+        waitJob?.cancel()
+        if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+            log.addError(LogStep.UpdateFailed, null, "Code$status")
+        }
         _install.value = when (status) {
             PackageInstaller.STATUS_SUCCESS -> InstallState.None
             PackageInstaller.STATUS_FAILURE_ABORTED -> InstallState.None
@@ -248,7 +330,7 @@ class UpdateManager(context: Context, private val installedVersion: String) {
     }
 
     private fun cleanup() {
-        File(appContext.cacheDir, "updates").listFiles()?.forEach { it.delete() }
+        updatesDir.listFiles()?.forEach { it.delete() }
     }
 
     // ---- Patchnotes nach einem Update ----
@@ -272,5 +354,8 @@ class UpdateManager(context: Context, private val installedVersion: String) {
         private const val KEY_SEEN_NOTES = "seenPatchNotes"
         private const val KEY_NOTIFIED = "notifiedVersion"
         private const val THROTTLE_MILLIS = 60_000L
+
+        /** So lange braucht auch ein langsames Gerät, um die Datei zu übernehmen und nachzufragen. */
+        private const val WAIT_MILLIS = 12_000L
     }
 }

@@ -95,3 +95,10 @@ Auf Wunsch des Users alles in einem Update (ein Branch, ein PR).
 
 Bewusst nicht übernommen, weil es nur iOS betrifft: Sideload-Ablauf-Erinnerung und eigener Download-Ordner
 (Android behält die Downloads bei Updates).
+
+## Version 0.2.1
+
+- [x] **5.1** Schlaf-Timer wie in der iOS-App 0.7.0 (nach der Folge oder nach fester Zeit, Standard in den Einstellungen).
+- [x] **5.2** Ankündigungen aus derselben Quelle wie die iOS-App.
+- [x] **5.3** Update-Installation mit Ausweichwegen, falls Android kein Bestätigungsfenster zeigt (gemeldet für ein älteres
+  Lenovo-Tablet, Ursache nicht nachgestellt).

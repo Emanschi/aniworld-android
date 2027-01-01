@@ -1,5 +1,6 @@
 package io.github.emanschi.aniworldandroid
 
+import io.github.emanschi.aniworldandroid.update.AnnouncementCenter
 import android.content.Context
 import io.github.emanschi.aniworldandroid.core.AniworldClient
 import io.github.emanschi.aniworldandroid.core.AniworldService
@@ -49,7 +50,9 @@ class AppContainer(context: Context) {
     val updates = UpdateManager(
         appContext,
         runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "0.0.0",
+        log,
     )
+    val announcements = AnnouncementCenter(appContext, updates.version)
     val settings = SettingsRepository(appContext.getSharedPreferences("settings", Context.MODE_PRIVATE))
     val stats = StatsRepository(appContext.filesDir.resolve("stats.json"), appContext.noBackupFilesDir.resolve("device-id"), appContext.getSharedPreferences("stats", Context.MODE_PRIVATE))
     val playback = PlaybackCoordinator(appContext, service, library)

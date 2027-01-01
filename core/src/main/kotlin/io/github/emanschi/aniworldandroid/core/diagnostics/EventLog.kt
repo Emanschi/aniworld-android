@@ -45,6 +45,12 @@ enum class LogStep(val text: String) {
     CastFailed("Chromecast fehlgeschlagen"),
     SyncFailed("Synchronisierung fehlgeschlagen"),
     FileDamaged("Gespeicherte Datei war beschädigt"),
+    SleepTimerSet("Schlaf-Timer gestellt"),
+    UpdateLoaded("Update geladen"),
+    UpdateAsked("Android fragt nach der Installation"),
+    UpdateSilent("Android antwortet nicht auf das Update"),
+    UpdateOtherWay("Update anders installiert"),
+    UpdateFailed("Update fehlgeschlagen"),
 }
 
 data class LoggedEvent(val date: Instant, val text: String, val detail: String?, val isError: Boolean, val count: Int = 1)

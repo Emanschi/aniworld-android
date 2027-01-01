@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.2.1",
+    "date": "01.01.2027",
+    "highlights": [
+      "Schlaf-Timer: Die Wiedergabe stoppt nach der Folge oder nach einer festen Zeit.",
+      "Wichtige Ankündigungen erscheinen direkt in der App.",
+      "Updates lassen sich auch installieren, wenn Android kein Fenster dafür zeigt."
+    ],
+    "notes": [
+      "Schlaf-Timer im Player unter „Optionen“: nach dieser Folge oder nach einer festen Zeit, am Ende wird der Ton sanft leiser. Deine Standardzeit wählst du unter Einstellungen → Wiedergabe & Intro.",
+      "Bei Störungen oder wichtigen Neuigkeiten zeigt dir die App eine Ankündigung, ganz ohne Update. Nachlesen kannst du sie unter Einstellungen → Updates & Neuigkeiten.",
+      "Zeigt dein Gerät beim Aktualisieren kein Fenster, bietet die App nach ein paar Sekunden andere Wege zum Installieren an.",
+      "Nach einem Update führt dich eine Mitteilung zurück in die App, wenn Mitteilungen erlaubt sind.",
+      "Ist die Wiedergabe pausiert, darf der Bildschirm jetzt von selbst ausgehen.",
+      "Der Hinweis auf eine beschädigte Datei kommt nach dem Bestätigen nicht mehr bei jedem Start wieder."
+    ]
+  },
+  {
     "version": "0.2.0",
     "date": "23.12.2026",
     "highlights": [
